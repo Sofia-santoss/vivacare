@@ -123,6 +123,7 @@ O schema atual não oferece uma lista de opções para perguntas do tipo `OPCAO`
 - [Documentação interativa da API (Swagger UI)](https://vivacare-jry5.onrender.com/docs)
 - [Especificação OpenAPI](docs/openapi.yaml) · [OpenAPI servido pelo backend](https://vivacare-jry5.onrender.com/openapi.yaml)
 - [Privacidade das pesquisas](docs/PRIVACIDADE_PESQUISAS.md)
+- [Guia de operação para SUPER_ADMIN e aceite ponta a ponta](docs/GUIA_OPERACAO_SUPER_ADMIN.md)
 - [Modelo de dados, entidades e paradigma](docs/modelo-de-dados-e-requisitos.md)
 - [Padrões de nomenclatura do banco](docs/padroes-banco-de-dados.md)
 - [Repositórios de persistência e consultas críticas](docs/mapeamento-classes-e-consultas.md)

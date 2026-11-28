@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { ApiClientError, cancelManagementSchedule, getManagementRecords, updateManagementStatus } from '../api/client';
 import type { ManagementListResult, ManagementResource } from '../api/contracts';
 import { Button } from './Button';
@@ -48,6 +49,8 @@ export function ManagementApiList({ section }: { section: ManagementSection }) {
   const [actionError, setActionError] = useState('');
   const [successNotice, setSuccessNotice] = useState('');
   const [savingId, setSavingId] = useState('');
+  const [copiedSurveyId, setCopiedSurveyId] = useState('');
+  const [shareDialog, setShareDialog] = useState<{ title: string; url: string; qr: string } | null>(null);
 
   const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
@@ -80,6 +83,34 @@ export function ManagementApiList({ section }: { section: ManagementSection }) {
   const totalPages = result?.pagination.totalPages ?? 1;
   const columns = columnsBySection[section];
   const resource = resourceBySection[section];
+  const tableColumns = section === 'Pesquisas'
+    ? [...columns, { label: 'Link do paciente', path: '__publicLink' }]
+    : columns;
+
+  const copySurveyLink = async (record: Record<string, unknown>) => {
+    const code = String(record.codigo_publico ?? '');
+    if (!code || !record.ativa) return;
+    const url = new URL(`/pesquisa/${encodeURIComponent(code)}`, window.location.origin).toString();
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedSurveyId(String(record.id ?? code));
+      setSuccessNotice('Link do paciente copiado. Compartilhe somente para receber respostas desta pesquisa.');
+    } catch {
+      setActionError('Não foi possível copiar o link automaticamente. Abra a pesquisa e copie o endereço do navegador.');
+    }
+  };
+
+  const showSurveyQr = async (record: Record<string, unknown>) => {
+    const code = String(record.codigo_publico ?? '');
+    if (!code || !record.ativa) return;
+    const url = new URL(`/pesquisa/${encodeURIComponent(code)}`, window.location.origin).toString();
+    try {
+      const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 2, width: 360 });
+      setShareDialog({ title: String(record.titulo ?? 'Pesquisa VivaCare'), url, qr });
+    } catch {
+      setActionError('Não foi possível gerar o QR Code desta pesquisa.');
+    }
+  };
 
   const changeRecordStatus = async (record: Record<string, unknown>) => {
     const id = String(record.id ?? '');
@@ -112,17 +143,20 @@ export function ManagementApiList({ section }: { section: ManagementSection }) {
     {loading ? <div className="dashboard-card management-empty" role="status"><strong>Carregando {section.toLowerCase()}...</strong></div>
       : result && result.data.length > 0 ? <>
         <p className="draft-label">{total} registro{total === 1 ? '' : 's'} no total</p>
-        <div className="dashboard-card management-records-wrap"><table className="management-records"><thead><tr>{columns.map((column) => <th key={column.path}>{column.label}</th>)}<th>Ação</th></tr></thead>
+        <div className="dashboard-card management-records-wrap"><table className="management-records"><thead><tr>{tableColumns.map((column) => <th key={column.path}>{column.label}</th>)}<th>Ação</th></tr></thead>
           <tbody>{result.data.map((record, index) => {
             const activeField = section === 'Equipes' || section === 'Pesquisas' || section === 'Perguntas' ? 'ativa' : 'ativo';
             const active = Boolean(record[activeField]);
             const cancelled = section === 'Escalas' && record.status === 'CANCELADA';
-            return <tr key={String(record.id ?? index)}>{columns.map((column) => <td key={column.path}>{displayValue(valueAt(record, column.path))}</td>)}<td><button type="button" className="row-action" onClick={() => setEditingRecord(record)}>Editar</button>{' '}<button type="button" className="row-action" disabled={cancelled || savingId === String(record.id)} onClick={() => void changeRecordStatus(record)}>{savingId === String(record.id) ? 'Salvando...' : section === 'Escalas' ? 'Cancelar escala' : active ? 'Desativar' : 'Ativar'}</button></td></tr>;
+            return <tr key={String(record.id ?? index)}>{columns.map((column) => <td key={column.path}>{displayValue(valueAt(record, column.path))}</td>)}{section === 'Pesquisas' && <td>{active
+              ? <><a className="row-action" href={`/pesquisa/${encodeURIComponent(String(record.codigo_publico ?? ''))}`} target="_blank" rel="noreferrer">Abrir</a>{' '}<button type="button" className="row-action" onClick={() => void copySurveyLink(record)}>{copiedSurveyId === String(record.id ?? record.codigo_publico) ? 'Copiar novamente' : 'Copiar link'}</button>{' '}<button type="button" className="row-action" onClick={() => void showSurveyQr(record)}>QR Code</button></>
+              : <span className="muted">Ative para liberar o link</span>}</td>}<td><button type="button" className="row-action" onClick={() => setEditingRecord(record)}>Editar</button>{' '}<button type="button" className="row-action" disabled={cancelled || savingId === String(record.id)} onClick={() => void changeRecordStatus(record)}>{savingId === String(record.id) ? 'Salvando...' : section === 'Escalas' ? 'Cancelar escala' : active ? 'Desativar' : 'Ativar'}</button></td></tr>;
           })}</tbody>
         </table></div>
         <div className="management-pagination"><button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Anterior</button><span>Página {page} de {totalPages}</span><button type="button" disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>Próxima</button></div>
       </> : !error && <div className="dashboard-card management-empty"><strong>Nenhum registro encontrado</strong><p>A API não retornou registros para esta consulta.</p></div>}
     {creating && <ManagementRecordDialog section={section} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setSuccessNotice(section === 'Usuários' ? 'A solicitação de convite foi recebida. A API não confirma a entrega do e-mail; verifique o provedor SMTP antes de orientar a pessoa convidada.' : 'Cadastro salvo na API.'); setReloadKey((value) => value + 1); }} />}
     {editingRecord && <ManagementRecordDialog section={section} record={editingRecord} onClose={() => setEditingRecord(null)} onCreated={() => { setEditingRecord(null); setSuccessNotice('Alterações salvas na API.'); setReloadKey((value) => value + 1); }} />}
+    {shareDialog && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShareDialog(null); }}><section className="dashboard-card form-dialog" role="dialog" aria-modal="true" aria-labelledby="survey-share-title"><div className="dialog-heading"><div><div className="eyebrow">LINK PÚBLICO DA PESQUISA</div><h2 id="survey-share-title">{shareDialog.title}</h2></div><button type="button" aria-label="Fechar" onClick={() => setShareDialog(null)}>×</button></div><img className="survey-qr-code" src={shareDialog.qr} alt={`QR Code para abrir ${shareDialog.title}`} /><label className="field-label" htmlFor="survey-public-link">Link para pacientes</label><input id="survey-public-link" readOnly value={shareDialog.url} onFocus={(event) => event.currentTarget.select()} /><div className="dialog-actions"><button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(shareDialog.url).then(() => setSuccessNotice('Link do paciente copiado.')).catch(() => setActionError('Não foi possível copiar o link automaticamente.'))}>Copiar link</button><a className="primary" href={shareDialog.qr} download="vivacare-pesquisa-qr.png">Baixar QR Code</a><Button variante="secundario" onClick={() => setShareDialog(null)}>Fechar</Button></div></section></div>}
   </section>;
 }
