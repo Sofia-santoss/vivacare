@@ -8,6 +8,7 @@ import { PERMISSIONS } from '../auth/permissions.js';
 function appFor(profile: string, sectorIds: string[], grants: string[]) {
   const query = vi.fn(async (sql: string, values?: unknown[]) => sql.includes('SELECT permissao_codigo')
     ? { rows: grants.map((permissao_codigo) => ({ permissao_codigo })) }
+    : sql.includes('count(*) FILTER') ? { rows: [{ abertos: '2' }] }
     : { rows: [], values });
   const app = express();
   app.use((req, _res, next) => {
@@ -41,5 +42,24 @@ describe('indicadores autorizados por perfil e escopo', () => {
   it('nega parametros de paginacao invalidos', async () => {
     const h = appFor('VISUALIZADOR', [], [PERMISSIONS.indicatorsReadHospital]);
     expect((await request(h.app).get('/indicadores?pageSize=1000')).status).toBe(400);
+  });
+
+  it('expõe satisfação e NPS por equipe somente como agregados no escopo permitido', async () => {
+    const h = appFor('ADMIN_SETOR', ['7'], [PERMISSIONS.indicatorsReadAssigned]);
+    expect((await request(h.app).get('/indicadores/satisfacao?pageSize=25')).status).toBe(200);
+    expect((await request(h.app).get('/indicadores/equipes?pageSize=25')).status).toBe(200);
+    expect(h.query.mock.calls.some(([sql, values]) => String(sql).includes('vw_indicadores_satisfacao_setor_dia_turno')
+      && JSON.stringify(values) === JSON.stringify(['10', ['7'], 25, 0]))).toBe(true);
+    expect(h.query.mock.calls.some(([sql, values]) => String(sql).includes('vw_indicadores_nps_equipe_dia_turno')
+      && JSON.stringify(values) === JSON.stringify(['10', ['7'], 25, 0]))).toBe(true);
+  });
+
+  it('retorna somente a contagem agregada da Ouvidoria e suprime valores entre 1 e 2', async () => {
+    const h = appFor('GESTAO', [], [PERMISSIONS.indicatorsReadHospital]);
+    const response = await request(h.app).get('/indicadores/ouvidoria');
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ openManifestations: null, suppressed: true });
+    expect(h.query.mock.calls.at(-1)?.[1]).toEqual(['10', null]);
+    expect(String(h.query.mock.calls.at(-1)?.[0])).not.toMatch(/telefone|relato|nome_contato/i);
   });
 });

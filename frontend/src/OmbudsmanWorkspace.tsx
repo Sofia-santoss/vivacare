@@ -40,6 +40,11 @@ export function OmbudsmanWorkspace({ previewMode = false }: { previewMode?: bool
 
   useEffect(() => { void loadRecords(); }, [loadRecords]);
   useEffect(() => {
+    if (previewMode) return;
+    const timer = window.setInterval(() => void loadRecords(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [loadRecords, previewMode]);
+  useEffect(() => {
     if (!previewMode) void getOmbudsmanSectors().then(setSectors)
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Não foi possível carregar os setores.'));
   }, [previewMode]);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   formatBrazilPhone,
   isValidBrazilPhone,
+  shouldOfferOmbudsmanForNps,
   validateContactRequest,
   validateNps,
   validatePasswordConfirmation,
@@ -34,6 +35,11 @@ test('valida notas de satisfação inteiras de 1 a 5', () => {
 test('valida NPS inteiro de 0 a 10, incluindo zero', () => {
   for (const score of [0, 1, 9, 10]) assert.equal(validateNps(score), null);
   for (const score of [-1, 11, 2.5, null]) assert.equal(validateNps(score)?.field, 'nps');
+});
+
+test('oferece Ouvidoria para NPS abaixo de 7', () => {
+  for (const score of [0, 1, 5, 6]) assert.equal(shouldOfferOmbudsmanForNps(score), true);
+  for (const score of [7, 8, 9, 10, null, undefined]) assert.equal(shouldOfferOmbudsmanForNps(score), false);
 });
 
 test('valida relato, telefone e consentimento antes de preparar contato', () => {

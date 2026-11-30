@@ -18,7 +18,7 @@ O link usa o `codigo_publico` da pesquisa, no formato `https://vivacare-frontend
 - A rota pública depende do schema da proposta de escalas 009. No estado verificado em 28/11/2026, ela respondia `503 PUBLIC_SURVEY_UNAVAILABLE`; o teste de conexão do banco não garante que as tabelas, colunas, views e permissões estejam presentes.
 - A criação de novas perguntas `NOTA` está bloqueada até a migration aprovada e a configuração de finalidade/faixa. As perguntas `OPCAO` ainda não têm uma lista de alternativas; o valor é texto livre.
 - Indicadores de NPS são agregados por setor, dia e turno. Grupos com menos de três respostas não aparecem. Não existe consulta de respostas individuais no painel, para preservar o anonimato.
-- A TV Wall já carrega NPS pela API e atualiza a cada minuto. Satisfação e totalização de manifestações ainda não estão ligadas a endpoints agregados.
+- A TV Wall carrega NPS, satisfação, NPS por equipe e contagem agregada da Ouvidoria pela API; atualiza a cada minuto. Satisfação e NPS por equipe dependem das views da migration 009. Contagens de um ou dois chamados são suprimidas.
 - A Ouvidoria exige uma manifestação enviada com consentimento. Uma lista vazia significa que não há manifestações visíveis para a conta/hospital ou que a consulta falhou; confira a mensagem de erro da tela.
 
 ## Teste de aceite após a correção do banco

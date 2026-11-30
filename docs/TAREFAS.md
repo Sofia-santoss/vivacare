@@ -27,10 +27,9 @@ Responsáveis: **Pessoa A** = Raissa (backend e banco) · **Pessoa B** = Sofia (
 - Aprovar o contrato e o schema de alternativas para perguntas `OPCAO`; até lá o campo aceita texto livre.
 - Confirmar no Render os segredos SMTP e a entrega real de convites.
 - Revisar gestão de perguntas e registrar auditoria transacional das mutações.
-- Revisar os fluxos e o desenho final com as referências visuais acordadas.
 - Validar o acesso `SUPER_ADMIN` e as jornadas completas após a reconciliação do banco.
-- Implementar e integrar indicadores de satisfação e totais agregados da Ouvidoria na TV Wall; endpoint de satisfação depende da migration 009.
-- Disponibilizar indicadores agregados por equipe, sem exposição de respostas individuais; requer endpoint backend e objetos de 009.
+- Validar no banco `vivacare_v2` os endpoints de satisfação e equipe; rotas e telas estão implementadas e dependem das views da migration 009.
+- Validar o endpoint agregado da Ouvidoria na TV Wall após conferir os privilégios efetivos de `vivacare_app` em `manifestacoes`.
 
 ## Dependências de banco
 
@@ -40,7 +39,7 @@ A proposta `database/proposals/009_escalas_pesquisas.up.sql` ainda não faz part
 
 | Responsável | Trabalho pendente |
 |---|---|
-| Pessoa A — Raissa (backend/banco) | Reconciliar e auditar o banco exato `vivacare_v2`; revisar com a DBA o histórico 004–008 e a proposta 009; confirmar/aprovisionar roles e grants mínimos; aplicar a migration aprovada no alvo correto; testar a API pública e o bootstrap. Definir no banco versionamento de perguntas e alternativas de `OPCAO`; publicar endpoints agregados de satisfação, NPS por equipe e total de manifestações para Gestão/TV Wall. |
-| Pessoa B — Sofia (frontend/documentação) | Configuração de origem/API no Render (confirmada pela equipe); operação do SUPER_ADMIN; criação e ativação de pesquisa e perguntas depois da liberação do schema; distribuição do link/QR implementada na lista de pesquisas; consumir e exibir os endpoints agregados quando forem publicados; validar o fluxo público, estados de erro, Ouvidoria e TV Wall com dados sintéticos; anexar evidências ao relatório de testes e revisar o Figma/pitch. |
+| Pessoa A — Raissa (backend/banco) | Reconciliar e auditar o banco exato `vivacare_v2`; revisar com a DBA o histórico 004–008 e a proposta 009; confirmar/provisionar roles e grants mínimos; aplicar a migration aprovada no alvo correto; definir versionamento de perguntas e alternativas de `OPCAO`; validar as novas rotas agregadas e a API pública no banco real. |
+| Pessoa B — Sofia (frontend/documentação) | Usar o SUPER_ADMIN para preparar pesquisas depois da liberação do schema; distribuir link/QR; validar NPS, satisfação, equipe e Ouvidoria na Gestão/TV Wall; testar com dados sintéticos e registrar evidências. Figma, mockups e wireframes estão concluídos. |
 
 Não inserir respostas de pacientes diretamente no banco ou no painel. Validar pelo link público com dados sintéticos; as telas de Gestão e TV Wall devem mostrar apenas os agregados permitidos.

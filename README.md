@@ -19,7 +19,7 @@ Digitalizar pesquisas de satisfação de pacientes e apoiar a análise de indica
 - Login da equipe conectado à API, com sessão, proteção CSRF e primeiro acesso por convite.
 - Painel conectado às listagens protegidas de setores, equipes, turnos, escalas e usuários.
 - Cadastro e edição de pesquisas (SUPER_ADMIN) e perguntas (SUPER_ADMIN/ADMIN_SETOR no escopo associado) conectados à API.
-- Métricas, administração de manifestações e alguns fluxos de criação/edição ainda estão em desenvolvimento.
+- Gestão de Ouvidoria e NPS agregado por setor estão conectados à API. Satisfação, NPS por equipe e contagens agregadas da TV Wall dependem da migration 009 e da validação do banco hospedado.
 
 ## Tecnologias e estrutura
 
@@ -98,9 +98,12 @@ Consulte [Perfis oficiais e autorizacao](docs/perfis-e-permissoes.md) para regra
 | `POST /api/usuarios/convites/aceitar` | Define senha e ativa convite válido |
 | `/api/pesquisas` | CRUD e ativação de pesquisas, restrito ao SUPER_ADMIN e ao hospital da sessão |
 | `/api/perguntas` | CRUD e ativação de perguntas; ADMIN_SETOR fica limitado aos setores associados |
+| `/api/indicadores` | NPS agregado por setor, data e turno, protegido por sessão e escopo |
+| `/api/indicadores/satisfacao`, `/api/indicadores/equipes` | Agregados protegidos que dependem das views da migration 009 |
+| `/api/indicadores/ouvidoria` | Contagem agregada protegida; valores menores que três são suprimidos |
 | `/api/setores`, `/api/equipes`, `/api/turnos`, `/api/escalas`, `/api/usuarios` | Rotas de gestão protegidas por sessão; alterações exigem CSRF |
 
-O endpoint anônimo de pesquisa não aceita dados de contato. A Ouvidoria é um envio identificável separado e não é associada à resposta anônima. O limiar de NPS que apresenta a Ouvidoria deve seguir o roteiro aprovado pelo cliente.
+O endpoint anônimo de pesquisa não aceita dados de contato. A Ouvidoria é um envio identificável separado e não é associada à resposta anônima. Pelo briefing, a pesquisa oferece o fluxo opcional da Ouvidoria quando o NPS é menor que 7.
 
 ## Perfis e autorização
 

@@ -10,6 +10,9 @@ import type {
   ManagementResource,
   ManagementProfile,
   IndicatorListResult,
+  SatisfactionIndicatorListResult,
+  TeamIndicatorListResult,
+  OmbudsmanIndicatorResult,
   OmbudsmanHistoryEntry,
   OmbudsmanRecord,
   OmbudsmanSector,
@@ -165,6 +168,20 @@ export function cancelManagementSchedule(id: string): Promise<unknown> {
 export function getIndicators(page = 1, pageSize = 100): Promise<IndicatorListResult> {
   const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   return request(`/indicadores?${query.toString()}`);
+}
+
+export function getSatisfactionIndicators(page = 1, pageSize = 100): Promise<SatisfactionIndicatorListResult> {
+  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  return request(`/indicadores/satisfacao?${query.toString()}`);
+}
+
+export function getTeamIndicators(page = 1, pageSize = 100): Promise<TeamIndicatorListResult> {
+  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  return request(`/indicadores/equipes?${query.toString()}`);
+}
+
+export function getOmbudsmanIndicators(): Promise<OmbudsmanIndicatorResult> {
+  return request('/indicadores/ouvidoria');
 }
 
 export function getOmbudsmanRecords(status?: OmbudsmanStatus, page = 1, pageSize = 100): Promise<{ data: OmbudsmanRecord[]; pagination: { page: number; pageSize: number } }> {

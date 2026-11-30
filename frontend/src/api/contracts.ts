@@ -116,6 +116,37 @@ export interface IndicatorListResult {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
+export interface SatisfactionIndicatorRow {
+  setor_id: string;
+  setor: string;
+  data_resposta: string;
+  turno_id: string | null;
+  turno: string | null;
+  total_respostas: string;
+  total_avaliacoes_satisfacao: string;
+  media_satisfacao: string;
+}
+
+export interface TeamIndicatorRow extends IndicatorRow {
+  equipe_id: string;
+  equipe: string;
+}
+
+export interface SatisfactionIndicatorListResult {
+  data: SatisfactionIndicatorRow[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
+export interface TeamIndicatorListResult {
+  data: TeamIndicatorRow[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
+export interface OmbudsmanIndicatorResult {
+  openManifestations: number | null;
+  suppressed: boolean;
+}
+
 export type OmbudsmanStatus = 'RECEBIDA' | 'EM_ANALISE' | 'AGUARDANDO_CONTATO' | 'EM_TRATAMENTO' | 'CONCLUIDA' | 'ARQUIVADA';
 
 export interface OmbudsmanSector {

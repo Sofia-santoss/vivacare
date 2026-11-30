@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { getPublicSurvey, submitOmbudsmanRequest, submitPublicSurvey } from '../api/client';
 import type { ManifestationType, PublicAnswerValue, PublicSurvey, PublicSurveyQuestion } from '../api/contracts';
-import { formatBrazilPhone, validateContactRequest, validateNps, validateRating } from '../domain/validation.js';
+import { formatBrazilPhone, shouldOfferOmbudsmanForNps, validateContactRequest, validateNps, validateRating } from '../domain/validation.js';
 import { Button } from './Button';
 
 type Screen = 'access' | 'welcome' | 'questions' | 'nps' | 'thanks' | 'care' | 'contact' | 'done';
@@ -282,14 +282,14 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
       </div>}
       {screen === 'nps' && <div className="screen" ref={screenRef} tabIndex={-1} role="region" aria-label={screenLabels[screen]}>
         <BackButton onClick={goBack} /><div className="eyebrow">RECOMENDAÇÃO</div><h1>De 0 a 10, quanto você recomendaria este hospital?</h1><p className="helper">0 significa pouco provável e 10, muito provável.</p>
-        <div className="nps-grid" role="group" aria-label="Nota de recomendação de 0 a 10">{Array.from({ length: 11 }, (_, value) => <button key={value} className={'nps-option nps-' + (value < 6 ? 'low' : value < 8 ? 'mid' : 'high') + (nps === value ? ' selected' : '')} onClick={() => { setNps(value); surveyKey.current = null; setError(''); }} aria-pressed={nps === value}>{value}</button>)}</div>
-        <div className="scale-captions"><span>Pouco provável</span><span>Muito provável</span></div><div className="nps-legend"><span>0–5</span><span>6–7</span><span>8–10</span></div>
+        <div className="nps-grid" role="group" aria-label="Nota de recomendação de 0 a 10">{Array.from({ length: 11 }, (_, value) => <button key={value} className={'nps-option nps-' + (value < 7 ? 'low' : value < 9 ? 'mid' : 'high') + (nps === value ? ' selected' : '')} onClick={() => { setNps(value); surveyKey.current = null; setError(''); }} aria-pressed={nps === value}>{value}</button>)}</div>
+        <div className="scale-captions"><span>Pouco provável</span><span>Muito provável</span></div><div className="nps-legend"><span>0–6</span><span>7–8</span><span>9–10</span></div>
         {error && <p className="error-message" role="alert">{error}</p>}<Button className="bottom-action" onClick={submitSurvey} processando={busy} disabled={busy}>{busy ? 'Enviando resposta...' : 'Enviar pesquisa'}</Button>
       </div>}
       {screen === 'thanks' && <div className="screen done-screen" ref={screenRef} tabIndex={-1} role="region" aria-label={screenLabels[screen]}>
         <div className="eyebrow">{previewMode ? 'PRÉVIA LOCAL' : 'RESPOSTA REGISTRADA'}</div><div className="done-icon">✓</div><h1>Obrigado por participar!</h1>
         <p className="helper">{previewMode ? 'Prévia local: a resposta não foi salva nem enviada.' : 'Sua resposta foi enviada de forma anônima.'}</p>
-        <Button className="bottom-action" onClick={() => nps !== null && nps < 6 ? go('contact') : go('done')}>{nps !== null && nps < 6 ? 'Continuar para a Ouvidoria' : 'Continuar'}</Button>
+        <Button className="bottom-action" onClick={() => shouldOfferOmbudsmanForNps(nps) ? go('contact') : go('done')}>{shouldOfferOmbudsmanForNps(nps) ? 'Continuar para a Ouvidoria' : 'Continuar'}</Button>
       </div>}
       {screen === 'care' && <div className="screen" ref={screenRef} tabIndex={-1} role="region" aria-label={screenLabels[screen]}>
         <BackButton onClick={goBack} /><div className="eyebrow">CUIDADO E ESCUTA</div><h1>Podemos entender melhor o que aconteceu?</h1><div className="care-illustration" aria-hidden="true">♡</div>
@@ -297,7 +297,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
         <div className="button-stack"><Button onClick={() => { setWantsContact(null); go('contact'); }}>Sim, quero falar com a Ouvidoria</Button><Button variante="secundario" onClick={() => { setWantsContact(false); go('done'); }}>Não, obrigado</Button></div>
       </div>}
       {screen === 'contact' && <div className="screen" ref={screenRef} tabIndex={-1} role="region" aria-label={screenLabels[screen]}>
-        <BackButton onClick={goBack} /><div className="eyebrow">OUVIDORIA · CONSENTIMENTO E PRIVACIDADE</div><h1>{nps !== null && nps < 6 ? 'Sentimos que sua experiência poderia ter sido melhor. Quer contar à Ouvidoria como podemos melhorar?' : 'Como podemos encaminhar seu relato?'}</h1>
+        <BackButton onClick={goBack} /><div className="eyebrow">OUVIDORIA · CONSENTIMENTO E PRIVACIDADE</div><h1>{shouldOfferOmbudsmanForNps(nps) ? 'Sentimos que sua experiência poderia ter sido melhor. Quer contar à Ouvidoria como podemos melhorar?' : 'Como podemos encaminhar seu relato?'}</h1>
         <form className="contact-form" onSubmit={submitContact}>
           <p className="helper">Esta solicitação é separada da pesquisa e inclui os dados que você informar.</p>
           <label className="field-label" htmlFor="manifestation-type">Tipo de manifestação</label>

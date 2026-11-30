@@ -196,6 +196,54 @@ paths:
         '401': { $ref: '#/components/responses/Erro' }
         '403': { $ref: '#/components/responses/Erro' }
         '503': { $ref: '#/components/responses/Erro' }
+  /api/indicadores/satisfacao:
+    get:
+      tags: [Indicadores]
+      operationId: listarIndicadoresSatisfacao
+      summary: Lista médias agregadas de satisfação por setor, data e turno
+      description: Requer permissão de leitura de indicadores. Grupos com menos de três respostas não aparecem. Depende da migration 009.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: Médias agregadas e paginação, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object } }, pagination: { $ref: '#/components/schemas/Paginacao' } } } } } }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
+  /api/indicadores/equipes:
+    get:
+      tags: [Indicadores]
+      operationId: listarIndicadoresNpsEquipe
+      summary: Lista NPS agregado por setor, equipe, data e turno
+      description: Requer permissão de leitura de indicadores. Só mostra grupos associados com pelo menos três respostas e não expõe respostas individuais. Depende da migration 009.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: NPS por equipe e paginação, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object } }, pagination: { $ref: '#/components/schemas/Paginacao' } } } } } }
+        '400': { $ref: '#/components/responses/Erro' }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
+  /api/indicadores/ouvidoria:
+    get:
+      tags: [Indicadores]
+      operationId: obterContagemAgregadaOuvidoria
+      summary: Retorna somente a contagem agregada de chamados abertos
+      description: Requer permissão de leitura de indicadores. Contagens entre um e dois são suprimidas por privacidade; nenhum dado pessoal é retornado.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Contagem agregada, content: { application/json: { schema: { type: object, required: [openManifestations, suppressed], properties: { openManifestations: { type: integer, nullable: true }, suppressed: { type: boolean } } } } } }
+        '401': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
   /api/ouvidoria/setores:
     get:
       tags: [Ouvidoria]

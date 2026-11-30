@@ -37,6 +37,10 @@ export function validateNps(value) {
   return null;
 }
 
+export function shouldOfferOmbudsmanForNps(value) {
+  return Number.isInteger(value) && value >= 0 && value < 7;
+}
+
 export function validateContactRequest({ statement, phone, consent }) {
   if (typeof statement !== 'string' || !statement.trim()) {
     return { field: 'statement', message: 'Conte brevemente sua experiência para continuar.' };

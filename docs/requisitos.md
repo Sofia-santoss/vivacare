@@ -30,7 +30,7 @@ Estados: **Implementado em código** significa que há rota/interface; não comp
 | RF-02 | A pesquisa exibe perguntas ativas na ordem configurada e uma pergunta por etapa. | As respostas são validadas pelo tipo e obrigatoriedade definidos na pesquisa. | Implementado em código; inventário real de perguntas pendente. |
 | RF-03 | A jornada termina com uma pergunta NPS obrigatória de 0 a 10. | Não é possível enviar a pesquisa sem selecionar um inteiro entre 0 e 10. | Implementado em código. |
 | RF-04 | O envio da pesquisa mantém as respostas anônimas. | A rota aceita NPS e respostas por ID, rejeita campos de contato e aplica chave de idempotência. | Implementado em código; idempotência e submissões sem turno dependem da proposta de schema e da validação no banco alvo. |
-| RF-05 | Se NPS for menor que 6, a jornada apresenta o formulário da Ouvidoria. | Para notas 0–5 aparece o fluxo de Ouvidoria; nota 6 ou superior segue para a conclusão sem esse gatilho. | Implementado no frontend conforme decisão da dupla; validar com o cliente. |
+| RF-05 | Se NPS for menor que 7, a jornada oferece o formulário da Ouvidoria. | Para notas 0–6 aparece a oferta; 7 ou superior segue para a conclusão sem esse gatilho. | Implementado no frontend conforme briefing. |
 | RF-06 | A pessoa pode enviar manifestação à Ouvidoria com tipo, relato, telefone e consentimento explícito. | A API exige relato, telefone válido e consentimento; devolve protocolo e não associa a manifestação à resposta anônima. | Implementado em código; envio real depende do PostgreSQL. |
 | RF-07 | A equipe entra com e-mail e senha e recebe sessão protegida. | Credenciais inválidas não revelam se o e-mail existe; sessão inválida/expirada não libera endpoints privados. | Implementado em código; depende de migrations, credenciais e hash compatível. |
 | RF-08 | A equipe pode encerrar sessão e aceitar convite de primeiro acesso. | Logout revoga a sessão; aceite usa token de uso único no fragmento do link e senha com pelo menos 12 caracteres. | Implementado em código; o adaptador SMTP existe, mas a entrega depende da configuração e validação dos segredos no Render. |
@@ -56,7 +56,7 @@ Estados: **Implementado em código** significa que há rota/interface; não comp
 
 - Setores obrigatórios do roteiro: Recepção, Triagem, Enfermagem e Médicos.
 - NPS é apresentado ao final, de 0 a 10, e obrigatório.
-- A dupla definiu que a apresentação da Ouvidoria é acionada para NPS abaixo de 6. O roteiro original deixava o limite para decisão da dupla e citava `< 7` como exemplo; confirmar o limiar com o cliente antes de produção.
+- O briefing define a oferta da Ouvidoria para NPS abaixo de 7. Essa regra é distinta da classificação NPS padrão (detratores 0–6, neutros 7–8 e promotores 9–10).
 - A pesquisa permanece anônima; contato e relato são enviados à Ouvidoria separadamente.
 - Categorias de NPS padrão (detratores, neutros, promotores) seguem as faixas 0–6, 7–8 e 9–10; o gatilho de Ouvidoria é uma regra distinta, definido acima.
 - A lista de opções para pergunta `OPCAO` ainda precisa de contrato/schema aprovado.
@@ -64,7 +64,7 @@ Estados: **Implementado em código** significa que há rota/interface; não comp
 ## 6. Dependências e questões abertas
 
 1. Confirmar schema alvo, migrations aplicadas, perguntas ativas e faixas de cada pergunta `NOTA`.
-2. Confirmar a decisão `< 6` com o cliente e se o formulário deve ser apenas oferecido ou obrigatório para avançar.
+2. Confirmar com o cliente que a Ouvidoria é oferecida, e não obrigatória, para NPS abaixo de 7.
 3. Definir modelagem das opções de perguntas `OPCAO`.
 4. Confirmar no Render a configuração SMTP do remetente e validar a entrega de convite em ambiente de teste.
 5. Implementar agregações de Ouvidoria caso sejam requisito; hoje há API de gestão de manifestações e indicadores de NPS, sem painel agregado de Ouvidoria.

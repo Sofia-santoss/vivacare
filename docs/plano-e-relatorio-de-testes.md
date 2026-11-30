@@ -15,7 +15,7 @@ Verificar validações, contratos HTTP, autenticação/autorização, privacidad
 | API sem banco real | Login, cookies/CSRF, respostas de status, validação e erros dos routers. | Supertest e dependências controladas pelos testes existentes. | Incluído na suíte backend, conforme configuração Vitest. |
 | Integração PostgreSQL | Migrations, queries, constraints, auditoria, submissões, limites, sessões e escopos. | Vitest + banco descartável; scripts de guarda exigem loopback/nome/sinalização específicos. | `npm --prefix backend run test:db`, `test:auth:db`, `test:setores:db`, `test:users:db`, `test:surveys:db` |
 | Contrato OpenAPI | Compatibilidade entre rotas, payloads, respostas e documentação. | Revisão de `openapi.yaml`; adicionar validador automatizado quando dependência e CI forem aprovados. | Manual nesta versão. |
-| Ponta a ponta | Jornada do setor ao NPS e, abaixo de 6, formulário Ouvidoria; acesso equipe e listas autorizadas. | Navegador + ambiente de teste com dados sintéticos e banco descartável. | Pendente de ambiente e dados preparados. |
+| Ponta a ponta | Jornada do setor ao NPS e, abaixo de 7, oferta opcional da Ouvidoria; acesso equipe e listas autorizadas. | Navegador + ambiente de teste com dados sintéticos e banco descartável. | Pendente de ambiente e dados preparados. |
 | Acessibilidade/manual | Teclado, foco, rótulos, mensagens de erro e leitura em tela pequena. | Checklist manual por jornada e navegador/dispositivo acordado. | Pendente. |
 
 ## 3. Casos de aceite prioritários
@@ -27,7 +27,7 @@ Verificar validações, contratos HTTP, autenticação/autorização, privacidad
 | T-03 | Enviar a mesma chave de idempotência e mesmo conteúdo duas vezes. | Uma gravação; segunda resposta informa repetição. |
 | T-04 | Reutilizar chave de idempotência com outro conteúdo. | Conflito; conteúdo anterior permanece íntegro. |
 | T-05 | Enviar telefone/identidade no endpoint anônimo da pesquisa. | Rejeita campos extras; não persiste contato na resposta. |
-| T-06 | Nota NPS de 0–5 e nota 6. | 0–5 apresenta Ouvidoria; 6 não aciona esse fluxo. Confirmar limiar com cliente antes de produção. |
+| T-06 | Notas NPS 0, 6 e 7. | 0 e 6 oferecem Ouvidoria; 7 não aciona esse fluxo. A escolha de não abrir a Ouvidoria continua opcional. |
 | T-07 | Enviar Ouvidoria sem consentimento, telefone válido ou relato. | Rejeita sem gravar manifestação. |
 | T-08 | Repetir pedido de Ouvidoria com mesma chave/conteúdo. | Mantém protocolo estável e evita duplicata; conteúdo diferente gera conflito. |
 | T-09 | Login válido, inválido, usuário inativo e sessão expirada/revogada. | Só conta ativa com senha compatível recebe sessão; falha não revela existência da conta. |
@@ -60,6 +60,9 @@ Verificar validações, contratos HTTP, autenticação/autorização, privacidad
 | 26/11/2026 | Integração de migrations (`npm run test:db`) | Aprovado: 2 testes, código de saída 0, PostgreSQL local 18.4. | Resultado informado pela dupla; variáveis temporárias removidas. O banco descartável ficou aguardando exclusão. |
 | 26/11/2026 | Integração de submissões públicas (`npm run test:surveys:db`) | Aprovado: 8/8 testes, PostgreSQL local descartável 18.4. | Resultado informado pela dupla: SETUP, APP e MAINT autenticaram; `resetReady: true`; submissão anônima, idempotência, concorrência, escalas, Ouvidoria, rate limit e privilégios mínimos. Nenhuma alteração no Aiven. Não foi executado nesta sessão. |
 | 24/11/2026 | Tentativa de `npm test` nas suítes frontend/backend | Não executado naquela tentativa. | A revisão automática do ambiente recusou a execução sem apresentar motivo; nenhum teste foi iniciado naquele dia. A cobertura foi medida posteriormente em 26/11/2026. |
+| 28/11/2026 | Backend (`npm --prefix backend test`) | Aprovado: 51 arquivos, 345 testes. | Inclui cobertura das rotas de indicadores agregados e teste de privacidade da contagem de Ouvidoria. |
+| 28/11/2026 | Frontend (`npm --prefix frontend test`) | Aprovado: 8 testes. | Inclui a regra de oferta da Ouvidoria para NPS 0–6; nota 7 não aciona. |
+| 28/11/2026 | Typecheck backend e build frontend | Aprovados. | Inclui telas de NPS, satisfação, NPS por equipe e atualização da TV Wall. |
 | Pendente | Integrações PostgreSQL de autenticação, setores e usuários | — | Executar os comandos guardados em banco local descartável. `test:db` cobre somente a cadeia de migrations e `test:surveys:db` cobre as submissões públicas. |
 | Pendente | Fluxo ponta a ponta e acessibilidade | — | Registrar navegador, dados sintéticos, evidências e defeitos corrigidos. |
 
