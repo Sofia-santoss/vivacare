@@ -19,7 +19,7 @@ const columnsBySection: Record<ManagementSection, Array<{ label: string; path: s
   Escalas: [{ label: 'Data', path: 'data' }, { label: 'Setor', path: 'setorNome' }, { label: 'Equipe', path: 'equipeNome' }, { label: 'Turno', path: 'turnoNome' }, { label: 'Status', path: 'status' }],
   Usuários: [{ label: 'Nome', path: 'nome' }, { label: 'E-mail', path: 'email' }, { label: 'Perfil', path: 'perfil.nome' }, { label: 'Convite', path: 'convite' }, { label: 'Status', path: 'ativo' }],
   Pesquisas: [{ label: 'Título', path: 'titulo' }, { label: 'Setor', path: 'setor' }, { label: 'Código público', path: 'codigo_publico' }, { label: 'Status', path: 'ativa' }],
-  Perguntas: [{ label: 'Pergunta', path: 'texto' }, { label: 'Pesquisa', path: 'pesquisa_titulo' }, { label: 'Setor', path: 'setor' }, { label: 'Etapa', path: 'etapa' }, { label: 'Tipo', path: 'tipo_resposta' }, { label: 'Ordem', path: 'ordem' }, { label: 'Status', path: 'ativa' }],
+  Perguntas: [{ label: 'Pergunta', path: 'texto' }, { label: 'Versão', path: 'versao' }, { label: 'Alternativas', path: 'opcoes' }, { label: 'Pesquisa', path: 'pesquisa_titulo' }, { label: 'Setor', path: 'setor' }, { label: 'Etapa', path: 'etapa' }, { label: 'Tipo', path: 'tipo_resposta' }, { label: 'Ordem', path: 'ordem' }, { label: 'Status', path: 'ativa' }],
 };
 
 function valueAt(record: Record<string, unknown>, path: string): unknown {
@@ -30,6 +30,7 @@ function valueAt(record: Record<string, unknown>, path: string): unknown {
 
 function displayValue(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Ativo' : 'Inativo';
+  if (Array.isArray(value)) return value.join(', ') || '—';
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
     const date = new Date(value);

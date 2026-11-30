@@ -15,6 +15,7 @@ export interface PublicSurveyQuestion {
   answerType: SurveyAnswerType;
   required: boolean;
   position: number;
+  options: string[];
 }
 
 export interface PublicSurvey {

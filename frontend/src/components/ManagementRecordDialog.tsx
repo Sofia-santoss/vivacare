@@ -27,6 +27,7 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [questionType, setQuestionType] = useState(String(record?.tipo_resposta ?? 'TEXTO'));
 
   useEffect(() => {
     let active = true;
@@ -70,7 +71,7 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
     else if (section === 'Turnos') payload = { nome: text('nome'), horaInicio: text('horaInicio'), horaFim: text('horaFim') };
     else if (section === 'Escalas') payload = { setorId: text('setorId'), equipeId: text('equipeId'), turnoId: text('turnoId'), data: text('data'), observacoes: text('observacoes') || null };
     else if (section === 'Pesquisas') payload = { setorId: text('setorId'), titulo: text('titulo'), descricao: text('descricao') || null };
-    else if (section === 'Perguntas') payload = { pesquisaId: text('pesquisaId'), texto: text('texto'), etapa: text('etapa'), tipoResposta: text('tipoResposta'), obrigatoria: values.get('obrigatoria') === 'on', ordem: Number(text('ordem')) };
+    else if (section === 'Perguntas') payload = { pesquisaId: text('pesquisaId'), texto: text('texto'), etapa: text('etapa'), tipoResposta: text('tipoResposta'), obrigatoria: values.get('obrigatoria') === 'on', ordem: Number(text('ordem')), opcoes: questionType === 'OPCAO' ? text('opcoes').split('\n').map((option) => option.trim()).filter(Boolean) : [] };
     else payload = record
       ? { nome: text('nome'), email: text('email') }
       : { nome: text('nome'), email: text('email'), perfilId: text('perfilId') };
@@ -135,11 +136,12 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
             { id: 'GERAL', nome: 'Geral' }, { id: 'RECEPCAO', nome: 'Recepção' },
             { id: 'TRIAGEM', nome: 'Triagem' }, { id: 'ENFERMAGEM', nome: 'Enfermagem' }, { id: 'MEDICO', nome: 'Médico' },
           ])}
-          <label className="field-label">Tipo de resposta<select name="tipoResposta" required defaultValue={String(record?.tipo_resposta ?? 'TEXTO')}>
+          <label className="field-label">Tipo de resposta<select name="tipoResposta" required value={questionType} onChange={(event) => setQuestionType(event.target.value)}>
             <option value="TEXTO">Texto livre</option><option value="SIM_NAO">Sim ou não</option>
-            <option value="OPCAO">Opção (texto livre nesta versão)</option>
+            <option value="OPCAO">Escolher entre alternativas</option>
             <option value="NOTA" disabled={!record}>Nota (depende da migration de escalas)</option>
           </select></label>
+          {questionType === 'OPCAO' && <label className="field-label">Alternativas (uma por linha)<textarea name="opcoes" required rows={4} maxLength={20000} defaultValue={Array.isArray(record?.opcoes) ? (record.opcoes as string[]).join('\n') : ''} placeholder={'Muito bom\nBom\nRegular\nRuim'} /><small>Cadastre de 2 a 100 alternativas sem repetir valores.</small></label>}
           <label className="field-label">Posição na pesquisa<input name="ordem" type="number" min="1" max="1000" step="1" required defaultValue={String(record?.ordem ?? 1)} /></label>
           <label className="form-check"><input name="obrigatoria" type="checkbox" defaultChecked={record ? Boolean(record.obrigatoria) : true} /><span>Resposta obrigatória</span></label>
         </>}

@@ -15,10 +15,10 @@ const previewSurvey: PublicSurvey = {
   description: 'Prévia local para conhecer o fluxo. Nenhuma resposta será salva.',
   sectorName: 'Recepção',
   questions: [
-    { id: 'preview-recepcao', text: 'Como foi o atendimento da Recepção?', stage: 'RECEPCAO', answerType: 'NOTA', required: true, position: 1 },
-    { id: 'preview-triagem', text: 'Como foi o atendimento da Triagem?', stage: 'TRIAGEM', answerType: 'NOTA', required: true, position: 2 },
-    { id: 'preview-enfermagem', text: 'Como foi o atendimento da Enfermagem?', stage: 'ENFERMAGEM', answerType: 'NOTA', required: true, position: 3 },
-    { id: 'preview-medico', text: 'Como foi o atendimento da equipe médica?', stage: 'MEDICO', answerType: 'NOTA', required: true, position: 4 },
+    { id: 'preview-recepcao', text: 'Como foi o atendimento da Recepção?', stage: 'RECEPCAO', answerType: 'NOTA', required: true, position: 1, options: [] },
+    { id: 'preview-triagem', text: 'Como foi o atendimento da Triagem?', stage: 'TRIAGEM', answerType: 'NOTA', required: true, position: 2, options: [] },
+    { id: 'preview-enfermagem', text: 'Como foi o atendimento da Enfermagem?', stage: 'ENFERMAGEM', answerType: 'NOTA', required: true, position: 3, options: [] },
+    { id: 'preview-medico', text: 'Como foi o atendimento da equipe médica?', stage: 'MEDICO', answerType: 'NOTA', required: true, position: 4, options: [] },
   ],
 };
 const ratingLabels = ['Muito ruim', 'Ruim', 'Regular', 'Bom', 'Muito bom'];
@@ -61,7 +61,7 @@ function validateAnswer(question: PublicSurveyQuestion, value: PublicAnswerValue
   if (question.answerType === 'TEXTO' && (typeof value !== 'string' || value.length > 4000)) {
     return 'A resposta deve ter até 4.000 caracteres.';
   }
-  if (question.answerType === 'OPCAO' && (typeof value !== 'string' || value.length > 200)) {
+  if (question.answerType === 'OPCAO' && (question.options.length < 2 || typeof value !== 'string' || !question.options.includes(value))) {
     return 'A resposta deve ter até 200 caracteres.';
   }
   if (question.answerType === 'SIM_NAO' && typeof value !== 'boolean') {
@@ -269,10 +269,9 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
           <label className="field-label" htmlFor="question-answer">Sua resposta</label>
           <textarea id="question-answer" maxLength={4000} value={typeof questionValue === 'string' ? questionValue : ''} onChange={(event) => setAnswer(currentQuestion.id, event.target.value)} placeholder="Escreva sua resposta" />
         </>}
-        {currentQuestion.answerType === 'OPCAO' && <>
-          <label className="field-label" htmlFor="question-option">Sua resposta</label>
-          <input id="question-option" maxLength={200} value={typeof questionValue === 'string' ? questionValue : ''} onChange={(event) => setAnswer(currentQuestion.id, event.target.value)} placeholder="Informe sua resposta" />
-        </>}
+        {currentQuestion.answerType === 'OPCAO' && <div className="button-stack" role="group" aria-label="Escolha uma alternativa">
+          {currentQuestion.options.map((option) => <Button key={option} variante={questionValue === option ? 'principal' : 'secundario'} aria-pressed={questionValue === option} onClick={() => setAnswer(currentQuestion.id, option)}>{option}</Button>)}
+        </div>}
         {currentQuestion.answerType === 'SIM_NAO' && <div className="button-stack" role="group" aria-label="Escolha Sim ou Não">
           {[true, false].map((value) => <Button key={String(value)} variante={questionValue === value ? 'principal' : 'secundario'} aria-pressed={questionValue === value} onClick={() => setAnswer(currentQuestion.id, value)}>{value ? 'Sim' : 'Não'}</Button>)}
         </div>}

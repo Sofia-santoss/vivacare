@@ -14,6 +14,7 @@ interface PesquisaPublicaRow {
   answerType: 'TEXTO' | 'NOTA' | 'OPCAO' | 'SIM_NAO' | null;
   required: boolean | null;
   position: number | null;
+  options: string[] | null;
 }
 export const publicSurveyRouter = Router();
 
@@ -39,6 +40,7 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
           q.tipo_resposta AS "answerType",
           q.obrigatoria AS "required",
           q.ordem AS "position"
+          ,COALESCE((SELECT json_agg(o.valor ORDER BY o.ordem) FROM public.pergunta_opcoes o WHERE o.pergunta_id=q.id AND o.ativa), '[]'::json) AS "options"
         FROM public.pesquisas p
         JOIN public.setores s
           ON s.id = p.setor_id AND s.ativo = true
@@ -73,6 +75,7 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
         answerType: linha.answerType!,
         required: linha.required!,
         position: linha.position!,
+        options: linha.options ?? [],
       }));
 
     return res.status(200).json({

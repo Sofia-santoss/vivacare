@@ -4,7 +4,7 @@ import { associarResposta, dataRespostaSaoPaulo, dataTrabalhoResposta } from '..
 import { calcularTurno, TurnoAmbiguoError, TurnoNaoEncontradoError, type Turno } from '../turnos/calcularTurno.js';
 import { SubmissaoPesquisaError, type SubmissaoPesquisaInput, type SubmissaoPesquisaResult, type ValorResposta } from './submissaoTypes.js';
 
-type Pergunta={id:string;tipo_resposta:'TEXTO'|'NOTA'|'OPCAO'|'SIM_NAO';obrigatoria:boolean;finalidade_nota:'NPS_GERAL'|'SATISFACAO_SETORIAL'|null;nota_minima:number|null;nota_maxima:number|null};
+type Pergunta={id:string;tipo_resposta:'TEXTO'|'NOTA'|'OPCAO'|'SIM_NAO';obrigatoria:boolean;finalidade_nota:'NPS_GERAL'|'SATISFACAO_SETORIAL'|null;nota_minima:number|null;nota_maxima:number|null;opcoes:string[]};
 type TurnoRow={id:string;nome:string;hora_inicio:string;hora_fim:string;ativo:boolean};
 async function transaction<T>(pool:Pool,fn:(client:PoolClient)=>Promise<T>):Promise<T>{
   const client=await pool.connect();
@@ -19,7 +19,10 @@ function valorParaCampos(question:Pergunta,valor:ValorResposta):[string|null,num
     if(question.nota_minima===null||question.nota_maxima===null)throw new SubmissaoPesquisaError(503,'QUESTION_SCALE_UNCONFIGURED','Uma pergunta de nota não possui escala configurada.');
     if(typeof valor==='number'&&Number.isInteger(valor)&&valor>=question.nota_minima&&valor<=question.nota_maxima)return [null,valor,null,null];
   }
-  if(question.tipo_resposta==='OPCAO'&&typeof valor==='string'&&valor.length<=200)return [null,null,valor,null];
+  if(question.tipo_resposta==='OPCAO'){
+    if(!question.opcoes.length)throw new SubmissaoPesquisaError(503,'QUESTION_OPTIONS_UNCONFIGURED','Uma pergunta de opcoes ainda nao possui alternativas configuradas.');
+    if(typeof valor==='string'&&question.opcoes.includes(valor))return [null,null,valor,null];
+  }
   if(question.tipo_resposta==='SIM_NAO'&&typeof valor==='boolean')return [null,null,null,valor];
   throw new SubmissaoPesquisaError(400,'ANSWER_TYPE_MISMATCH','O valor não corresponde ao tipo/escala da pergunta.');
 }
@@ -48,7 +51,9 @@ export class SubmissaoPesquisaRepository{
       }
       if(!p.ativa)throw new SubmissaoPesquisaError(404,'SURVEY_NOT_FOUND','Pesquisa não encontrada ou inativa.');
 
-      const questions=await client.query<Pergunta>(`SELECT id::text,tipo_resposta,obrigatoria,finalidade_nota,nota_minima,nota_maxima FROM public.perguntas WHERE pesquisa_id=$1 AND ativa=true AND finalidade_nota IS DISTINCT FROM 'NPS_GERAL' ORDER BY ordem,id`,[p.id]);
+      const questions=await client.query<Pergunta>(`SELECT q.id::text,q.tipo_resposta,q.obrigatoria,q.finalidade_nota,q.nota_minima,q.nota_maxima,
+        COALESCE((SELECT array_agg(o.valor ORDER BY o.ordem) FROM public.pergunta_opcoes o WHERE o.pergunta_id=q.id AND o.ativa),'{}'::text[]) AS opcoes
+        FROM public.perguntas q WHERE q.pesquisa_id=$1 AND q.ativa=true AND q.finalidade_nota IS DISTINCT FROM 'NPS_GERAL' ORDER BY q.ordem,q.id`,[p.id]);
       const byId=new Map(questions.rows.map(q=>[q.id,q]));
       const answerIds=new Set(input.respostas.map(r=>r.perguntaId));
       if(input.respostas.some(r=>!byId.has(r.perguntaId))||questions.rows.some(q=>q.obrigatoria&&!answerIds.has(q.id)))throw new SubmissaoPesquisaError(400,'INVALID_QUESTIONS','Respostas devem corresponder às perguntas ativas e incluir as obrigatórias.');

@@ -8,6 +8,11 @@ ALTER TABLE public.perguntas
   ADD COLUMN IF NOT EXISTS pergunta_anterior_id bigint NULL
     REFERENCES public.perguntas(id) ON DELETE RESTRICT;
 
+DO $$ BEGIN
+  ALTER TABLE public.perguntas ADD CONSTRAINT ck_perguntas_versao_positiva CHECK (versao > 0);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
 CREATE TABLE IF NOT EXISTS public.pergunta_opcoes (
   id bigserial PRIMARY KEY,
   pergunta_id bigint NOT NULL REFERENCES public.perguntas(id) ON DELETE RESTRICT,
@@ -21,16 +26,21 @@ CREATE TABLE IF NOT EXISTS public.pergunta_opcoes (
 
 CREATE INDEX IF NOT EXISTS idx_perguntas_versao_anterior
   ON public.perguntas(pergunta_anterior_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_perguntas_versao_anterior_unica
+  ON public.perguntas(pergunta_anterior_id) WHERE pergunta_anterior_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_pergunta_opcoes_ativas
   ON public.pergunta_opcoes(pergunta_id, ordem) WHERE ativa = true;
 
 -- As opcoes sao configuracao, nao conteudo livre. O app nao pode reescreve-las
 -- sem passar pelo fluxo auditado de gestao de perguntas.
 GRANT SELECT ON public.pergunta_opcoes TO vivacare_app;
+GRANT INSERT ON public.pergunta_opcoes TO vivacare_app;
 GRANT USAGE, SELECT ON SEQUENCE public.pergunta_opcoes_id_seq TO vivacare_app;
 GRANT INSERT, UPDATE ON public.pergunta_opcoes TO vivacare_auth_maintenance;
 GRANT USAGE, SELECT ON SEQUENCE public.pergunta_opcoes_id_seq TO vivacare_auth_maintenance;
 GRANT SELECT (versao, pergunta_anterior_id), UPDATE (versao, pergunta_anterior_id)
   ON public.perguntas TO vivacare_auth_maintenance;
+GRANT SELECT (versao, pergunta_anterior_id), INSERT (versao, pergunta_anterior_id)
+  ON public.perguntas TO vivacare_app;
 
 COMMIT;
