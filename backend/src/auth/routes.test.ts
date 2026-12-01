@@ -157,7 +157,8 @@ describe('rotas HTTP de autenticação', () => {
     const setCookie = response.headers['set-cookie'];
     const cookies = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
     expect(response.status).toBe(200);
-    expect(cookies.some((cookie) => cookie.startsWith('vivacare_session=') && /; Secure/i.test(cookie))).toBe(true);
+    expect(cookies.some((cookie) => cookie.startsWith('vivacare_session=') && /; Secure/i.test(cookie) && /SameSite=None/i.test(cookie))).toBe(true);
+    expect(cookies.some((cookie) => cookie.startsWith('vivacare_csrf=') && /; Secure/i.test(cookie) && /SameSite=None/i.test(cookie))).toBe(true);
   });
 
   it('rejeita senha inválida sem revelar se o usuário existe', async () => {

@@ -132,11 +132,11 @@ function readCookie(req: Request, name: string): string | null {
 }
 
 function sessionCookieOptions(secure: boolean) {
-  return { httpOnly: true, secure, sameSite: 'lax' as const, path: '/', maxAge: SESSION_MAX_AGE_MS };
+  return { httpOnly: true, secure, sameSite: secure ? 'none' as const : 'lax' as const, path: '/', maxAge: SESSION_MAX_AGE_MS };
 }
 
 function csrfCookieOptions(secure: boolean) {
-  return { httpOnly: false, secure, sameSite: 'lax' as const, path: '/', maxAge: SESSION_MAX_AGE_MS };
+  return { httpOnly: false, secure, sameSite: secure ? 'none' as const : 'lax' as const, path: '/', maxAge: SESSION_MAX_AGE_MS };
 }
 
 function createCsrfToken(tokenHash: string, secret: string): string {
