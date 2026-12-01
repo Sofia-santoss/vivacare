@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -71,36 +69,6 @@ async function bootstrap(): Promise<void> {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(731231, 1)');
 
-      const requiredFiles = [
-        '000_schema.sql',
-        '001_autenticacao.up.sql',
-        '002_usuarios_hospital.up.sql',
-        '003_auditoria_administrativa.up.sql',
-        '004_matriz_autorizacao.up.sql',
-        '005_matriz_permissoes_aprovada.up.sql',
-      ];
-      const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-      const expectedLedger = await Promise.all(requiredFiles.map(async (file) => {
-        const path = file === '000_schema.sql'
-          ? resolve(repositoryRoot, 'database/baseline', file)
-          : resolve(repositoryRoot, 'database/migrations', file);
-        const version = file === '000_schema.sql' ? '000_schema' : file.replace(/\.up\.sql$/, '');
-        const sql = await readFile(path, 'utf8');
-        return { version, name: file, checksum: createHash('sha256').update(sql).digest('hex') };
-      }));
-      const ledger = await client.query<{ version: string; name: string; checksum: string }>(
-        `SELECT version,name,checksum FROM public.vivacare_schema_migrations
-          WHERE version = ANY($1::text[])`,
-        [expectedLedger.map((entry) => entry.version)],
-      );
-      const applied = new Map(ledger.rows.map((row) => [row.version, row]));
-      if (expectedLedger.some((expected) => {
-        const row = applied.get(expected.version);
-        return !row || row.name !== expected.name || row.checksum.trim() !== expected.checksum;
-      })) {
-        throw new Error('Bootstrap bloqueado: baseline ou migrations de autenticação, hospital, auditoria e permissões não conferem com o ledger e os arquivos versionados.');
-      }
-
       const roleSafety = await client.query<{
         superuser: boolean;
         create_db: boolean;
@@ -113,7 +81,6 @@ async function bootstrap(): Promise<void> {
         has_role_membership: boolean;
         inherits_app_role: boolean;
         inherits_maintenance_role: boolean;
-        can_read_ledger: boolean;
         can_read_hospitals: boolean;
         can_read_profiles: boolean;
         can_read_users: boolean;
@@ -138,7 +105,6 @@ async function bootstrap(): Promise<void> {
                 pg_has_role(current_user,'vivacare_app','USAGE') AS inherits_app_role,
                 CASE WHEN EXISTS (SELECT 1 FROM pg_roles x WHERE x.rolname='vivacare_auth_maintenance')
                      THEN pg_has_role(current_user,'vivacare_auth_maintenance','USAGE') ELSE false END AS inherits_maintenance_role,
-                has_table_privilege(current_user,'public.vivacare_schema_migrations','SELECT') AS can_read_ledger,
                 has_table_privilege(current_user,'public.hospitais','SELECT') AS can_read_hospitals,
                 has_table_privilege(current_user,'public.perfis','SELECT') AS can_read_profiles,
                 has_table_privilege(current_user,'public.usuarios','SELECT') AS can_read_users,
@@ -153,13 +119,13 @@ async function bootstrap(): Promise<void> {
                 has_table_privilege(current_user,'public.eventos_auditoria','DELETE') AS can_delete_audit,
                 has_schema_privilege(current_user,'public','CREATE') AS can_create_public
            FROM pg_roles r WHERE r.rolname=current_user`,
-        [['vivacare_schema_migrations', 'hospitais', 'perfis', 'usuarios', 'eventos_auditoria']],
+        [['hospitais', 'perfis', 'usuarios', 'eventos_auditoria']],
       );
       const role = roleSafety.rows[0];
       if (!role || role.superuser || role.create_db || role.create_role || role.replication || role.bypass_rls
         || role.owns_database || role.owns_public_schema || role.owns_application_table
         || role.has_role_membership || role.inherits_app_role || role.inherits_maintenance_role
-        || !role.can_read_ledger || !role.can_read_hospitals || !role.can_read_profiles || !role.can_read_users
+        || !role.can_read_hospitals || !role.can_read_profiles || !role.can_read_users
         || !role.can_insert_users || !role.can_use_user_sequence || !role.can_insert_audit || !role.can_use_audit_sequence
         || role.can_update_users || role.can_delete_users || role.can_truncate_users
         || role.can_update_audit || role.can_delete_audit || role.can_create_public) {
@@ -212,3 +178,4 @@ bootstrap().catch((error: unknown) => {
   }
   process.exitCode = 1;
 });
+
