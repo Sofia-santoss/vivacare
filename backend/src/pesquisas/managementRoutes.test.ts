@@ -61,7 +61,7 @@ describe('gestão de pesquisas e perguntas', () => {
       pesquisaId: '99', texto: 'Como foi?', etapa: 'GERAL', tipoResposta: 'TEXTO', obrigatoria: true, ordem: 1,
     });
     expect(response.status).toBe(404);
-    expect(h.calls.at(-1)?.values).toEqual(['99', 'Como foi?', 'GERAL', 'TEXTO', true, 1, '10', ['7']]);
+    expect(h.calls.at(-1)?.values).toEqual(['99', 'Como foi?', 'GERAL', 'TEXTO', true, 1, '10', ['7'], []]);
   });
 
   it('bloqueia novas perguntas de nota enquanto a migration de escalas não está oficial', async () => {

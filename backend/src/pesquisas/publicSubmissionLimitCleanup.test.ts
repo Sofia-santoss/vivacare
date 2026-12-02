@@ -6,6 +6,8 @@ const options = { expectedDatabase: 'vivacare', expectedUser: 'vivacare_maintena
 const allowedIdentity = {
   database: 'vivacare', session_user: 'vivacare_maintenance_login', current_user: 'vivacare_maintenance_login',
   maintenance_member: true, can_delete: true, can_read_expiry: true,
+  can_delete_drafts: true, can_read_draft_expiry: true,
+  can_delete_reset_tokens: true, can_read_reset_expiry: true,
 };
 
 function harness(identity = allowedIdentity, locked = true, deleted = 3) {
@@ -15,7 +17,8 @@ function harness(identity = allowedIdentity, locked = true, deleted = 3) {
       calls.push({ sql, values });
       if (sql.includes('current_database()')) return { rows: [identity], rowCount: 1 };
       if (sql.includes('pg_try_advisory_xact_lock')) return { rows: [{ locked }], rowCount: 1 };
-      if (sql.startsWith('DELETE FROM')) return { rows: [], rowCount: deleted };
+      if (sql.startsWith('DELETE FROM public.submissoes_publicas_limites_ip')) return { rows: [], rowCount: deleted };
+      if (sql.startsWith('DELETE FROM')) return { rows: [], rowCount: 0 };
       return { rows: [], rowCount: 0 };
     }),
     release: vi.fn(),
@@ -37,6 +40,8 @@ describe('limpeza horária dos buckets públicos via MAINT', () => {
       expect.stringContaining('has_table_privilege'),
       'SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS locked',
       expect.stringContaining('DELETE FROM public.submissoes_publicas_limites_ip'),
+      'DELETE FROM public.rascunhos_pesquisa WHERE expira_em <= statement_timestamp()',
+      'DELETE FROM public.tokens_redefinicao_senha WHERE expira_em <= statement_timestamp()',
       'COMMIT',
     ]);
     expect(h.calls[2]?.values).toEqual(['vivacare:public-submission-limit-cleanup:v1']);
