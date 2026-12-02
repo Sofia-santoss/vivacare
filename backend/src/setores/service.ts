@@ -6,18 +6,37 @@ function escopoValido(ids: readonly string[] | null): string[] | null {
   if (ids === null) return null;
   return ids.filter((id) => /^[1-9]\d*$/.test(id));
 }
-
 function tratarErroBanco(error: unknown): never {
-  const pgError = error as { code?: string; constraint?: string };
+  const pgError = error as {
+    code?: string;
+    constraint?: string;
+    schema?: string;
+    table?: string;
+    column?: string;
+    routine?: string;
+    message?: string;
+  };
+
+  console.error('[VivaCare][setores] Erro PostgreSQL:', {
+    code: pgError.code,
+    message: pgError.message,
+    schema: pgError.schema,
+    table: pgError.table,
+    column: pgError.column,
+    constraint: pgError.constraint,
+    routine: pgError.routine,
+  });
+
   if (pgError.code === '23505' && pgError.constraint === 'uq_setor_hospital_nome') {
     throw new SetorError(409, 'DUPLICATE_SECTOR', 'Já existe um setor com esse nome neste hospital.');
   }
+
   if (pgError.code === '23503') {
     throw new SetorError(422, 'INVALID_HOSPITAL', 'hospitalId não corresponde a um hospital disponível.');
   }
+
   throw error;
 }
-
 export class SetoresService {
   constructor(private readonly repository: RepositorioSetores) {}
 
