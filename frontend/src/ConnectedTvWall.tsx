@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError, getIndicators, getOmbudsmanIndicators, getSatisfactionIndicators, getTeamIndicators } from './api/client';
 import type { IndicatorRow, SatisfactionIndicatorRow, TeamIndicatorRow } from './api/contracts';
 
-type Props = { onExit: () => void; previewMode?: boolean };
+type Props = { onExit: () => void; previewMode?: boolean; autoRefresh?: boolean };
 type Sector = { id: string; name: string; answers: number; promoters: number; detractors: number };
 type Team = Sector;
 
@@ -20,7 +20,7 @@ function todayInSaoPaulo() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
-export function ConnectedTvWall({ onExit, previewMode = false }: Props) {
+export function ConnectedTvWall({ onExit, previewMode = false, autoRefresh = true }: Props) {
   const [rows, setRows] = useState<IndicatorRow[]>([]);
   const [satisfactionRows, setSatisfactionRows] = useState<SatisfactionIndicatorRow[]>([]);
   const [teamRows, setTeamRows] = useState<TeamIndicatorRow[]>([]);
@@ -62,9 +62,9 @@ export function ConnectedTvWall({ onExit, previewMode = false }: Props) {
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
-    const timer = previewMode ? undefined : window.setInterval(() => void load(), 60_000);
+    const timer = previewMode || !autoRefresh ? undefined : window.setInterval(() => void load(), 60_000);
     return () => { controller.abort(); if (timer !== undefined) window.clearInterval(timer); };
-  }, [load, previewMode]);
+  }, [load, previewMode, autoRefresh]);
 
   const totals = useMemo(() => rows.reduce((sum, row) => ({
     answers: sum.answers + Number(row.total_respostas),
@@ -97,7 +97,7 @@ export function ConnectedTvWall({ onExit, previewMode = false }: Props) {
   return <main className="tvwall">
     <header className="tvwall-header">
       <div className="tvwall-brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>FHDOD</span><h1>VivaCare <span>— Experiência do Paciente</span></h1></div>
-      <div className="tvwall-controls"><span className="tvwall-live"><i />{previewMode ? 'Prévia sem dados' : loading ? 'Carregando API…' : error ? 'Dados parciais' : 'Atualiza a cada minuto'}</span>{!previewMode && <button type="button" disabled={loading} onClick={() => void load()}>{loading ? 'Carregando…' : 'Atualizar'}</button>}<button onClick={onExit}>Sair da TV Wall</button></div>
+      <div className="tvwall-controls"><span className="tvwall-live"><i />{previewMode ? 'Prévia sem dados' : loading ? 'Carregando API…' : error ? 'Dados parciais' : autoRefresh ? 'Atualiza a cada minuto' : 'Atualização automática pausada'}</span>{!previewMode && <button type="button" disabled={loading} onClick={() => void load()}>{loading ? 'Carregando…' : 'Atualizar'}</button>}<button onClick={onExit}>Sair da TV Wall</button></div>
     </header>
     {error && <p role="alert" className="tvwall-error">{error}</p>}
     {previewMode && <p role="status" className="tvwall-error">A prévia não consulta dados reais. Entre com uma conta autorizada para ver a TV Wall conectada.</p>}

@@ -25,6 +25,7 @@ import { createAceitarConviteRouter, createUsuariosRouter } from './usuarios/rou
 import { UsuariosRepository } from './usuarios/repository.js';
 import { createInviteDelivery } from './usuarios/delivery.js';
 import { createConfiguredSmtpTransport, parseSmtpConfiguration } from './usuarios/smtpConfig.js';
+import { PasswordResetService } from './auth/passwordReset.js';
 import { EquipesRepository } from './equipes/repository.js';
 import { EquipesService } from './equipes/service.js';
 import { createEquipesRouter } from './equipes/routes.js';
@@ -67,11 +68,40 @@ const authOptions = {
   loginThrottleSecret: parseLoginThrottleSecret(process.env.AUTH_LOGIN_THROTTLE_SECRET),
   ipRateLimit: parseIpRateLimitConfig(process.env.AUTH_LOGIN_IP_LIMIT, process.env.AUTH_LOGIN_IP_WINDOW_SECONDS),
 };
+const resetUrlBase = process.env.USER_PASSWORD_RESET_URL_BASE
+  ?? `${[...allowedOrigins][0] ?? 'http://localhost:5173'}/redefinir-senha`;
+const parsedResetUrl = new URL(resetUrlBase);
+if (!['http:', 'https:'].includes(parsedResetUrl.protocol) || !allowedOrigins.has(parsedResetUrl.origin)
+    || (nodeEnv === 'production' && parsedResetUrl.protocol !== 'https:')) {
+  throw new Error('USER_PASSWORD_RESET_URL_BASE deve usar uma origem permitida e HTTPS em produção.');
+}
+function configuredPasswordReset() {
+  const configuration = parseSmtpConfiguration();
+  if (configuration.status !== 'ready') {
+    if (nodeEnv === 'production') console.warn('Recuperação de senha sem entrega: SMTP não está configurado.');
+    return undefined;
+  }
+  try {
+    const transport = createConfiguredSmtpTransport(configuration.settings);
+    return new PasswordResetService(pool, async ({ email, name, url }) => {
+      await transport.sendMail({
+        from: configuration.settings.from,
+        to: email,
+        subject: 'Redefinição de senha do VivaCare',
+        text: `Olá, ${name}. Use este link para criar uma nova senha: ${url}\n\nO link expira em 30 minutos e pode ser usado uma única vez. Se você não solicitou a alteração, ignore este e-mail.`,
+      });
+    });
+  } catch {
+    console.error('Recuperação de senha desativada: transporte SMTP indisponível.');
+    return undefined;
+  }
+}
 const publicSurveyFingerprintSecret=parseHmacSecret(process.env.PUBLIC_SURVEY_FINGERPRINT_SECRET,'PUBLIC_SURVEY_FINGERPRINT_SECRET');
 const publicSubmissionIpLimit=parsePublicSubmissionRateLimit(process.env.PUBLIC_SURVEY_IP_LIMIT,process.env.PUBLIC_SURVEY_IP_WINDOW_SECONDS);
 assertProductionSubmissionIpLimit(nodeEnv,publicSubmissionIpLimit!==null);
 // Limit before parsing JSON to throttle abusive bodies as well as valid submissions.
 app.use('/api/public/pesquisas/:codigo/respostas',createPublicSubmissionRateLimit(pool,publicSubmissionIpLimit,authOptions.loginThrottleSecret));
+app.use('/api/public/pesquisas/:codigo/rascunhos',createPublicSubmissionRateLimit(pool,publicSubmissionIpLimit,authOptions.loginThrottleSecret));
 app.use('/api/public/ouvidoria',createPublicIpRateLimit(pool,publicSubmissionIpLimit,authOptions.loginThrottleSecret,'public-ombudsman-ip'));
 app.use(express.json({ limit: '32kb', strict: true }));
 app.use('/api/public', publicSurveyRouter, createPublicOmbudsmanRouter(pool));
@@ -115,7 +145,8 @@ function configuredInviteDelivery() {
 const usuariosRepository = new UsuariosRepository(pool, inviteUrlBase, configuredInviteDelivery());
 app.use('/api/usuarios/convites', createAceitarConviteRouter(usuariosRepository, allowedOrigins));
 assertProductionIpLimit(nodeEnv, authOptions.ipRateLimit !== null);
-app.use('/api/auth', createAuthRouter(authOptions));
+const passwordResetService = configuredPasswordReset();
+app.use('/api/auth', createAuthRouter({ ...authOptions, passwordReset: passwordResetService ? { service: passwordResetService, urlBase: resetUrlBase } : undefined }));
 
 // Every business API route is mounted on this router, behind authentication and CSRF protection.
 export const protectedApi = express.Router();

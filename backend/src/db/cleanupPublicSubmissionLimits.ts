@@ -62,7 +62,7 @@ async function main(): Promise<void> {
     const result = await cleanupExpiredPublicSubmissionLimits(pool, config);
     console.log(result.skipped
       ? 'Limpeza ignorada: outro job MAINT já está em execução.'
-      : `Limpeza horária concluída; buckets expirados removidos: ${result.deleted}.`);
+      : `Limpeza horária concluída; registros expirados removidos: ${result.deleted}.`);
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? ` (SQLSTATE ${(error as { code?: string }).code})` : '';
     console.error(`Job de limpeza falhou${code}; nenhum detalhe de conexão foi exibido.`);

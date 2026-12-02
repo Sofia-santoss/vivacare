@@ -93,6 +93,8 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 textarea { min-height: 100px; resize: vertical; }
 .consent { display: flex; align-items: flex-start; gap: 9px; margin: 3px 0 11px; color: #475467; font-size: 12px; line-height: 1.4; }
 .consent input { width: 17px; height: 17px; margin: 0; accent-color: #c8102e; }
+.skip-question { display: block; margin: 8px auto 0; border: 0; padding: 6px 10px; background: transparent; color: #667085; text-decoration: underline; font-size: 11px; }
+.skip-question:focus-visible { outline: 2px solid #b31231; outline-offset: 2px; }
 .text-link { align-self: flex-start; border: 0; padding: 0; background: none; color: #b31231; text-decoration: underline; font-size: 11px; font-weight: 650; }
 .error-message { margin: 9px 0; color: #a71922; font-size: 11px; }
 .care-illustration { height: 160px; display: grid; place-items: center; margin-bottom: 17px; border-radius: 15px; background: #fcebed; color: #e0302a; font-size: 66px; }
@@ -142,6 +144,13 @@ textarea { min-height: 100px; resize: vertical; }
 .metric-card > small { color: #8a94a3; font-size: 9px; }
 .chart-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 11px; }
 .chart-card { min-height: 190px; padding: 13px 15px; }
+.data-bars { display: grid; gap: 9px; margin-top: 12px; }
+.data-bar-row > div { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 3px; color: #394150; font-size: 11px; }
+.data-bar-row strong { flex: 0 0 auto; }
+.data-bar-row progress { display: block; width: 100%; height: 8px; border: 0; border-radius: 99px; accent-color: #c8102e; }
+.data-bar-row progress::-webkit-progress-bar { background: #edf1f4; border-radius: 99px; }
+.data-bar-row progress::-webkit-progress-value { background: #c8102e; border-radius: 99px; }
+.data-bar-row progress::-moz-progress-bar { background: #c8102e; border-radius: 99px; }
 .card-title { display: flex; justify-content: space-between; align-items: flex-start; }
 .card-title div { display: grid; gap: 4px; }
 .card-title strong { font-size: 11px; }

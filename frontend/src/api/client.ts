@@ -1,5 +1,6 @@
 import type {
   ApiErrorBody,
+  PublicAnswerValue,
   PublicOmbudsmanBody,
   PublicSurvey,
   PublicSubmissionResult,
@@ -64,21 +65,41 @@ export function getPublicSurvey(code: string): Promise<PublicSurvey> {
   return request(`/public/pesquisas/${encodeURIComponent(code)}`);
 }
 
+export async function createPublicSurveyDraft(code: string): Promise<string> {
+  const result = await request<{ data: { token: string } }>('/public/pesquisas/' + encodeURIComponent(code) + '/rascunhos', {
+    method: 'POST',
+  });
+  return result.data.token;
+}
+
+export function savePublicSurveyDraftAnswer(
+  code: string,
+  token: string,
+  questionId: string,
+  value: PublicAnswerValue | null,
+): Promise<unknown> {
+  return request('/public/pesquisas/' + encodeURIComponent(code) + '/rascunhos/' + encodeURIComponent(questionId), {
+    method: 'PUT',
+    headers: { 'X-Survey-Draft-Token': token },
+    body: JSON.stringify({ value }),
+  });
+}
+
 export function submitPublicSurvey(
   code: string,
   payload: SubmitPublicSurveyBody,
   idempotencyKey: string,
+  draftToken?: string,
 ): Promise<PublicSubmissionResult> {
-  return request(`/public/pesquisas/${encodeURIComponent(code)}/respostas`, {
+  return request('/public/pesquisas/' + encodeURIComponent(code) + '/respostas', {
     method: 'POST',
-    headers: { 'Idempotency-Key': idempotencyKey },
+    headers: { 'Idempotency-Key': idempotencyKey, ...(draftToken ? { 'X-Survey-Draft-Token': draftToken } : {}) },
     body: JSON.stringify({
       notaNps: payload.nps,
       respostas: payload.answers.map(({ questionId, value }) => ({ perguntaId: questionId, valor: value })),
     }),
   });
 }
-
 export function submitOmbudsmanRequest(
   payload: PublicOmbudsmanBody,
   idempotencyKey: string,
@@ -112,6 +133,14 @@ export async function logoutStaff(): Promise<void> {
 
 export async function acceptStaffInvite(token: string, password: string): Promise<void> {
   await request<unknown>('/usuarios/convites/aceitar', { method: 'POST', body: JSON.stringify({ token, password }) });
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await request<unknown>('/auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+export async function completePasswordReset(token: string, password: string): Promise<void> {
+  await request<unknown>('/auth/password-reset/complete', { method: 'POST', body: JSON.stringify({ token, password }) });
 }
 
 export function getManagementRecords(resource: ManagementResource, page = 1, pageSize = 25): Promise<ManagementListResult> {

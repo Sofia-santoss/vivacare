@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { getPublicSurvey, submitOmbudsmanRequest, submitPublicSurvey } from '../api/client';
+import { createPublicSurveyDraft, getPublicSurvey, savePublicSurveyDraftAnswer, submitOmbudsmanRequest, submitPublicSurvey } from '../api/client';
 import type { ManifestationType, PublicAnswerValue, PublicSurvey, PublicSurveyQuestion } from '../api/contracts';
 import { formatBrazilPhone, shouldOfferOmbudsmanForNps, validateContactRequest, validateNps, validateRating } from '../domain/validation.js';
 import { Button } from './Button';
@@ -92,6 +92,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
   const [wantsContact, setWantsContact] = useState<boolean | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const surveyKey = useRef<string | null>(null);
+  const draftToken = useRef<string | null>(null);
   const contactKey = useRef<string | null>(null);
 
   useEffect(() => { screenRef.current?.focus(); }, [screen]);
@@ -110,6 +111,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
     try {
       const result = await getPublicSurvey(code);
       setSurvey(result);
+      draftToken.current = null;
       setAnswers({});
       setNps(null);
       setQuestionIndex(0);
@@ -123,6 +125,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
   };
   const openPreview = () => {
     setSurvey(previewSurvey);
+    draftToken.current = null;
     setQuestionIndex(0);
     setAnswers({});
     setNps(null);
@@ -139,14 +142,59 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
     setError('');
   };
 
-  const nextQuestion = () => {
-    if (!currentQuestion) { go('nps'); return; }
-    const validation = validateAnswer(currentQuestion, answers[currentQuestion.id]);
-    if (validation) { setError(validation); return; }
+  const advanceQuestion = () => {
     if (questionIndex < (survey?.questions.length ?? 0) - 1) setQuestionIndex((index) => index + 1);
     else go('nps');
   };
 
+  const startSurvey = async () => {
+    if (!survey) { setError('Carregue uma pesquisa antes de começar.'); return; }
+    if (previewMode) { go(survey.questions.length ? 'questions' : 'nps'); return; }
+    setBusy(true); setError('');
+    try {
+      draftToken.current = await createPublicSurveyDraft(survey.publicCode);
+      go(survey.questions.length ? 'questions' : 'nps');
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Não foi possível iniciar a pesquisa.');
+    } finally { setBusy(false); }
+  };
+
+  const nextQuestion = async () => {
+    if (!currentQuestion) { go('nps'); return; }
+    const value = answers[currentQuestion.id];
+    const validation = validateAnswer(currentQuestion, value);
+    if (validation) { setError(validation); return; }
+    if (!previewMode) {
+      const token = draftToken.current;
+      if (!token || !survey) { setError('Não foi possível iniciar o salvamento seguro. Recomece a pesquisa.'); return; }
+      setBusy(true); setError('');
+      try {
+        const persistedValue = typeof value === 'string' && !value.trim() ? null : value ?? null;
+        await savePublicSurveyDraftAnswer(survey.publicCode, token, currentQuestion.id, persistedValue);
+      }
+      catch (requestError) {
+        setError(requestError instanceof Error ? requestError.message : 'Não foi possível salvar esta resposta. Tente novamente.');
+        return;
+      } finally { setBusy(false); }
+    }
+    advanceQuestion();
+  };
+
+  const skipQuestion = async () => {
+    if (!currentQuestion || currentQuestion.required) return;
+    if (!previewMode) {
+      const token = draftToken.current;
+      if (!token || !survey) { setError('Não foi possível iniciar o salvamento seguro. Recomece a pesquisa.'); return; }
+      setBusy(true); setError('');
+      try { await savePublicSurveyDraftAnswer(survey.publicCode, token, currentQuestion.id, null); }
+      catch (requestError) {
+        setError(requestError instanceof Error ? requestError.message : 'Não foi possível salvar esta alteração. Tente novamente.');
+        return;
+      } finally { setBusy(false); }
+    }
+    setAnswers((previous) => { const next = { ...previous }; delete next[currentQuestion.id]; return next; });
+    advanceQuestion();
+  };
   const goBack = () => {
     setError('');
     if (screen === 'welcome') go('access');
@@ -177,7 +225,8 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
         .map((question) => ({ questionId: question.id, value: answers[question.id]! })),
     };
     try {
-      await submitPublicSurvey(survey.publicCode, payload, surveyKey.current);
+      await submitPublicSurvey(survey.publicCode, payload, surveyKey.current, draftToken.current ?? undefined);
+      draftToken.current = null;
       go('thanks');
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Não foi possível enviar a pesquisa.');
@@ -219,7 +268,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
   };
 
   const reset = () => {
-    setSurvey(null); setQuestionIndex(0); setAnswers({}); setNps(null);
+    setSurvey(null); draftToken.current = null; setQuestionIndex(0); setAnswers({}); setNps(null);
     setManifestationType('RECLAMACAO'); setName(''); setPhone(''); setStatement(''); setConsent(false);
     setContactProtocol(''); setContactSubmitted(false); setWantsContact(null);
     surveyKey.current = null; contactKey.current = null; go('access');
@@ -231,7 +280,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
     <section className="survey">
       <header className="topbar"><Brand /><span className="survey-name">{previewMode ? 'Prévia local' : survey ? survey.title : 'Pesquisa VivaCare'}</span></header>
       {progress > 0 && <div className="progress-wrap">
-        <div className="progress-meta"><span>Etapa {completedSteps} de {totalSteps}</span><span>{progress}%</span></div>
+        <div className="progress-meta"><span>Progresso</span><span>{progress}%</span></div>
         <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
       </div>}
       {screen === 'access' && <div className="screen access-screen" ref={screenRef} tabIndex={-1} role="region" aria-label={screenLabels[screen]}>
@@ -255,7 +304,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
         {survey?.description && <p className="helper">{survey.description}</p>}
         <div className="time-note"><span>◷</span> Leva menos de 2 minutos.</div>
         <ul className="promise-list"><li><span>✳</span> Uma pergunta por tela</li><li><span>♧</span> Respostas usadas para melhorar o cuidado</li><li><span>♡</span> Participação voluntária</li></ul>
-        <Button className="bottom-action" onClick={() => go(survey?.questions.length ? 'questions' : 'nps')}>Começar</Button>
+        <Button className="bottom-action" onClick={() => void startSurvey()} processando={busy} disabled={busy}>Começar</Button>
       </div>}
       {screen === 'questions' && currentQuestion && <div className="screen" ref={screenRef} tabIndex={-1} role="region" aria-label={screenLabels[screen]}>
         <BackButton onClick={goBack} /><div className="eyebrow">{stageLabels[currentQuestion.stage] ?? currentQuestion.stage.replaceAll('_', ' ')}</div><h1>{currentQuestion.text}</h1>
@@ -275,9 +324,9 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
         {currentQuestion.answerType === 'SIM_NAO' && <div className="button-stack" role="group" aria-label="Escolha Sim ou Não">
           {[true, false].map((value) => <Button key={String(value)} variante={questionValue === value ? 'principal' : 'secundario'} aria-pressed={questionValue === value} onClick={() => setAnswer(currentQuestion.id, value)}>{value ? 'Sim' : 'Não'}</Button>)}
         </div>}
-        {!currentQuestion.required && <p className="muted">Esta pergunta é opcional.</p>}
+        {!currentQuestion.required && <button type="button" className="skip-question" onClick={() => void skipQuestion()} disabled={busy}>Pular esta pergunta</button>}
         {error && <p className="error-message" role="alert">{error}</p>}
-        <Button className="bottom-action" onClick={nextQuestion}>Continuar</Button>
+        <Button className="bottom-action" onClick={() => void nextQuestion()} processando={busy} disabled={busy}>Continuar</Button>
       </div>}
       {screen === 'nps' && <div className="screen" ref={screenRef} tabIndex={-1} role="region" aria-label={screenLabels[screen]}>
         <BackButton onClick={goBack} /><div className="eyebrow">RECOMENDAÇÃO</div><h1>De 0 a 10, quanto você recomendaria este hospital?</h1><p className="helper">0 significa pouco provável e 10, muito provável.</p>

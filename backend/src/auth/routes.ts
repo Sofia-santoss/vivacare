@@ -2,7 +2,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import type { Pool } from 'pg';
 import { createSession, hashSessionToken, logout as revokeSession, SESSION_MAX_HOURS, validateSession } from './sessions.js';
-import { verifyPassword } from './passwords.js';
+import { hashPassword, verifyPassword } from './passwords.js';
+import type { PasswordResetService } from './passwordReset.js';
 import { loginAttemptKey, runLoginAttempt, type LoginAttemptOutcome, type LoginAttemptResult } from './loginAttempts.js';
 import { reserveIpLoginRequest, type IpRateLimitConfig } from './ipRateLimit.js';
 import type { NodeEnv } from '../config/nodeEnv.js';
@@ -48,6 +49,7 @@ type AuthRouteOptions = {
     run<T>(keyHash: string, outcome: LoginAttemptOutcome<T>): Promise<LoginAttemptResult<T>>;
   };
   reserveIpRequest?: (keyHash: string, config: Exclude<IpRateLimitConfig, null>) => Promise<boolean>;
+  passwordReset?: { service: PasswordResetService; urlBase: string };
 };
 
 type CredentialRow = {
@@ -97,7 +99,7 @@ export function createCorsMiddleware(allowedOrigins: ReadonlySet<string>): Reque
     res.vary('Origin');
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token, Idempotency-Key');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token, Idempotency-Key, X-Survey-Draft-Token');
       return res.sendStatus(204);
     }
     next();
@@ -359,6 +361,37 @@ export function createAuthRouter(options: AuthRouteOptions): express.Router {
   const reserveIpRequest = options.reserveIpRequest ?? ((keyHash, config) => reserveIpLoginRequest(options.pool, keyHash, config));
   const authenticate = createAuthenticationMiddleware({ ...options, sessions });
   const originCheck = allowedOrigin(options);
+
+  router.post('/password-reset/request', originCheck, async (req, res) => {
+    if (!req.is('application/json')) return res.status(415).json({ error: 'Envie application/json.' });
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (options.ipRateLimit) {
+      const clientIp = req.ip;
+      if (!clientIp) return res.status(202).json({ message: 'Se a conta estiver cadastrada, enviaremos as instruções.' });
+      const key = loginAttemptKey(`password-reset:${clientIp}`, options.loginThrottleSecret);
+      if (!await reserveIpRequest(key, options.ipRateLimit)) return res.status(202).json({ message: 'Se a conta estiver cadastrada, enviaremos as instruções.' });
+    }
+    if (email && email.length <= 254 && options.passwordReset) {
+      try { await options.passwordReset.service.request(email, options.passwordReset.urlBase); }
+      catch { console.error('Solicitação de redefinição de senha não concluída.'); }
+    }
+    return res.status(202).json({ message: 'Se a conta estiver cadastrada, enviaremos as instruções.' });
+  });
+
+  router.post('/password-reset/complete', originCheck, async (req, res) => {
+    if (!req.is('application/json')) return res.status(415).json({ error: 'Envie application/json.' });
+    const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!options.passwordReset || !/^[A-Za-z0-9_-]{43}$/.test(token) || password.length < 12 || password.length > 1024) {
+      return res.status(400).json({ error: 'Link inválido ou expirado, ou senha fora do tamanho permitido.' });
+    }
+    if (options.ipRateLimit && req.ip) {
+      const key = loginAttemptKey(`password-reset-complete:${req.ip}`, options.loginThrottleSecret);
+      if (!await reserveIpRequest(key, options.ipRateLimit)) return res.status(429).json({ error: 'Aguarde antes de tentar novamente.' });
+    }
+    const changed = await options.passwordReset.service.complete(token, await hashPassword(password));
+    return changed ? res.sendStatus(204) : res.status(400).json({ error: 'Link inválido ou expirado.' });
+  });
 
   router.post('/login', originCheck, async (req, res) => {
     if (!req.is('application/json')) return res.status(415).json({ error: 'Envie application/json.' });

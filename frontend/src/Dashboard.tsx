@@ -22,6 +22,20 @@ const navigation = [
 ];
 type Section = (typeof navigation)[number]['label'];
 type DraftRecord = { id: number; name: string; details: string; status: string };
+type DashboardPreferences = { autoRefresh: boolean; showTvWall: boolean };
+const DASHBOARD_PREFERENCES_KEY = 'vivacare.dashboard.preferences.v1';
+function loadDashboardPreferences(): DashboardPreferences {
+  const defaults = { autoRefresh: true, showTvWall: true };
+  try {
+    const saved = localStorage.getItem(DASHBOARD_PREFERENCES_KEY);
+    if (!saved) return defaults;
+    const parsed = JSON.parse(saved) as Partial<DashboardPreferences>;
+    return {
+      autoRefresh: typeof parsed.autoRefresh === 'boolean' ? parsed.autoRefresh : defaults.autoRefresh,
+      showTvWall: typeof parsed.showTvWall === 'boolean' ? parsed.showTvWall : defaults.showTvWall,
+    };
+  } catch { return defaults; }
+}
 type DashboardProps = { onBack: () => void; user: StaffUser | null; previewMode: boolean };
 
 export function Dashboard({ onBack, user, previewMode }: DashboardProps) {
@@ -35,6 +49,7 @@ export function Dashboard({ onBack, user, previewMode }: DashboardProps) {
     : user.role === 'OUVIDORIA' ? 'Ouvidoria' : 'Indicadores';
   const [active, setActive] = useState<Section>(initialSection);
   const [showTvWall, setShowTvWall] = useState(false);
+  const [preferences, setPreferences] = useState<DashboardPreferences>(loadDashboardPreferences);
   const [form, setForm] = useState<Section | null>(null);
   const [notice, setNotice] = useState('');
   const [drafts, setDrafts] = useState<Record<string, DraftRecord[]>>({});
@@ -57,8 +72,12 @@ export function Dashboard({ onBack, user, previewMode }: DashboardProps) {
   };
 
   const removeDraft = (section: Section, id: number) => setDrafts((current) => ({ ...current, [section]: (current[section] ?? []).filter((item) => item.id !== id) }));
+  const savePreferences = () => {
+    try { localStorage.setItem(DASHBOARD_PREFERENCES_KEY, JSON.stringify(preferences)); setNotice('Preferências salvas neste dispositivo.'); }
+    catch { setNotice('Não foi possível salvar as preferências neste navegador.'); }
+  };
 
-  if (showTvWall) return <ConnectedTvWall onExit={() => setShowTvWall(false)} previewMode={previewMode} />;
+  if (showTvWall) return <ConnectedTvWall onExit={() => setShowTvWall(false)} previewMode={previewMode} autoRefresh={preferences.autoRefresh} />;
 
   return <main className="management-page">
     <header className="management-topbar">
@@ -71,22 +90,21 @@ export function Dashboard({ onBack, user, previewMode }: DashboardProps) {
         <button className="return-survey" onClick={onBack}>← Pesquisa do paciente</button>
       </aside>
       <section className="dashboard-content">
-        <div className="dashboard-heading"><div><div className="eyebrow">PAINEL DE GESTÃO</div><h1>{active}</h1><p>{previewMode ? 'Prévia visual · não consulta nem altera dados' : 'Sessão autenticada · dados carregados das APIs do painel'}</p></div><div className="dashboard-actions"><span className="refresh-label">{previewMode ? 'Prévia local' : 'Sessão válida'}</span><button className="tvwall-open-button" onClick={() => setShowTvWall(true)}>◱ TV Wall</button></div></div>
+        <div className="dashboard-heading"><div><div className="eyebrow">PAINEL DE GESTÃO</div><h1>{active}</h1><p>{previewMode ? 'Prévia visual · não consulta nem altera dados' : 'Sessão autenticada · dados carregados das APIs do painel'}</p></div><div className="dashboard-actions"><span className="refresh-label">{previewMode ? 'Prévia local' : 'Sessão válida'}</span>{preferences.showTvWall && <button className="tvwall-open-button" onClick={() => setShowTvWall(true)}>◱ TV Wall</button>}</div></div>
         {notice && <p className="inline-notice" role="status">{notice}</p>}
-        {active === 'Ouvidoria' ? <OmbudsmanWorkspace previewMode={previewMode} /> : active === 'Visão geral' ? <Overview previewMode={previewMode} /> : active === 'Indicadores' ? <Indicators previewMode={previewMode} /> : !previewMode && isApiSection ? <ManagementApiList section={active as (typeof apiSections)[number]} /> : active === 'Pesquisas' || active === 'Perguntas' || isApiSection ? <ListSection title={active === 'Perguntas' ? 'Perguntas do setor' : active === 'Usuários' ? 'Usuários e permissões' : active === 'Setores' || active === 'Equipes' || active === 'Turnos' || active === 'Escalas' ? active : 'Pesquisas'} description={active === 'Perguntas' ? 'Gerencie perguntas e sua obrigatoriedade na pesquisa.' : active === 'Usuários' ? 'Acesso administrativo por perfil e setor.' : 'Prévia local da área de gestão.'} records={drafts[active] ?? []} onCreate={() => setForm(active)} onRemove={(id) => removeDraft(active, id)} /> : <Settings onSave={() => setNotice('As preferências desta tela são locais e ainda não são sincronizadas com o servidor.')} />}
+        {active === 'Ouvidoria' ? <OmbudsmanWorkspace previewMode={previewMode} autoRefresh={preferences.autoRefresh} /> : active === 'Visão geral' ? <Overview previewMode={previewMode} autoRefresh={preferences.autoRefresh} /> : active === 'Indicadores' ? <Indicators previewMode={previewMode} autoRefresh={preferences.autoRefresh} /> : !previewMode && isApiSection ? <ManagementApiList section={active as (typeof apiSections)[number]} /> : active === 'Pesquisas' || active === 'Perguntas' || isApiSection ? <ListSection title={active === 'Perguntas' ? 'Perguntas do setor' : active === 'Usuários' ? 'Usuários e permissões' : active === 'Setores' || active === 'Equipes' || active === 'Turnos' || active === 'Escalas' ? active : 'Pesquisas'} description={active === 'Perguntas' ? 'Gerencie perguntas e sua obrigatoriedade na pesquisa.' : active === 'Usuários' ? 'Acesso administrativo por perfil e setor.' : 'Prévia local da área de gestão.'} records={drafts[active] ?? []} onCreate={() => setForm(active)} onRemove={(id) => removeDraft(active, id)} /> : <Settings preferences={preferences} onChange={setPreferences} onSave={savePreferences} />}
         {form && <FormDialog section={form} onClose={() => setForm(null)} onSubmit={saveDraft} />}
       </section>
     </div>
   </main>;
 }
-function Overview({ previewMode }: { previewMode: boolean }) {
-  return <Indicators previewMode={previewMode} />;
+function Overview({ previewMode, autoRefresh }: { previewMode: boolean; autoRefresh: boolean }) {
+  return <Indicators previewMode={previewMode} autoRefresh={autoRefresh} />;
 }
 
-function Indicators({ previewMode }: { previewMode: boolean }) {
-  return <ManagementIndicators previewMode={previewMode} />;
+function Indicators({ previewMode, autoRefresh }: { previewMode: boolean; autoRefresh: boolean }) {
+  return <ManagementIndicators previewMode={previewMode} autoRefresh={autoRefresh} />;
 }
-
 function Chart({ title, subtitle, kind }: { title: string; subtitle: string; kind: 'line' | 'bars' | 'distribution' }) {
   return <article className="dashboard-card chart-card"><div className="card-title"><div><strong>{title}</strong><small>{subtitle}</small></div></div><div className={'empty-chart chart-' + kind} role="status"><span>Sem dados para exibir</span></div></article>;
 }
@@ -110,6 +128,11 @@ function FormDialog({ section, onClose, onSubmit }: { section: Section; onClose:
   </form></section></div>;
 }
 
-function Settings({ onSave }: { onSave: () => void }) {
-  return <section className="dashboard-card settings-panel"><div><h2>Configurações da instituição</h2><p>Preferências de exibição para esta sessão.</p></div><label className="settings-option"><span><strong>Atualização automática</strong><small>Atualização real depende da API</small></span><input type="checkbox" defaultChecked /></label><label className="settings-option"><span><strong>Exibir painel TV Wall</strong><small>Mostrar indicadores agregados, sem dados pessoais</small></span><input type="checkbox" defaultChecked /></label><label className="settings-option"><span><strong>Notificações da Ouvidoria</strong><small>Configuração local de interface</small></span><input type="checkbox" /></label><Button className="settings-save" onClick={onSave}>Salvar preferências</Button></section>;
+function Settings({ preferences, onChange, onSave }: { preferences: DashboardPreferences; onChange: (value: DashboardPreferences) => void; onSave: () => void }) {
+  return <section className="dashboard-card settings-panel">
+    <div><h2>Preferências deste dispositivo</h2><p>As opções são salvas neste navegador e não alteram configurações do hospital.</p></div>
+    <label className="settings-option"><span><strong>Atualização automática</strong><small>Atualizar indicadores e filas a cada minuto</small></span><input type="checkbox" checked={preferences.autoRefresh} onChange={(event) => onChange({ ...preferences, autoRefresh: event.target.checked })} /></label>
+    <label className="settings-option"><span><strong>Exibir painel TV Wall</strong><small>Mostrar o acesso à TV Wall no painel</small></span><input type="checkbox" checked={preferences.showTvWall} onChange={(event) => onChange({ ...preferences, showTvWall: event.target.checked })} /></label>
+    <Button className="settings-save" onClick={onSave}>Salvar preferências</Button>
+  </section>;
 }

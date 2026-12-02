@@ -62,6 +62,11 @@ paths:
     parameters:
       - $ref: '#/components/parameters/CodigoPesquisa'
       - $ref: '#/components/parameters/IdempotencyKey'
+      - name: X-Survey-Draft-Token
+        in: header
+        required: false
+        description: Token usado para remover o rascunho após a submissão final.
+        schema: { type: string, minLength: 43, maxLength: 43 }
     post:
       tags: [Pesquisa pública]
       operationId: enviarRespostaAnonima
@@ -95,6 +100,59 @@ paths:
           $ref: '#/components/responses/Erro'
         '503':
           $ref: '#/components/responses/Erro'
+  /api/public/pesquisas/{codigo}/rascunhos:
+    parameters:
+      - $ref: '#/components/parameters/CodigoPesquisa'
+    post:
+      tags: [Pesquisa pública]
+      operationId: criarRascunhoPesquisaAnonima
+      summary: Cria um rascunho anônimo com validade de 24 horas
+      responses:
+        '201':
+          description: Token de acesso ao rascunho criado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token: { type: string, description: Enviar nos próximos pedidos pelo header X-Survey-Draft-Token }
+        '404': { $ref: '#/components/responses/Erro' }
+        '429': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
+  /api/public/pesquisas/{codigo}/rascunhos/{perguntaId}:
+    parameters:
+      - $ref: '#/components/parameters/CodigoPesquisa'
+      - name: perguntaId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+      - name: X-Survey-Draft-Token
+        in: header
+        required: true
+        schema: { type: string, minLength: 43, maxLength: 43 }
+    put:
+      tags: [Pesquisa pública]
+      operationId: salvarRespostaParcialAnonima
+      summary: Salva ou remove uma resposta no rascunho anônimo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value: { oneOf: [{ type: string, maxLength: 4000 }, { type: integer, minimum: 0, maximum: 10 }, { type: boolean }, { type: 'null' }] }
+      responses:
+        '204': { description: Resposta parcial persistida }
+        '400': { $ref: '#/components/responses/Erro' }
+        '404': { $ref: '#/components/responses/Erro' }
+        '429': { $ref: '#/components/responses/Erro' }
+        '503': { $ref: '#/components/responses/Erro' }
   /api/pesquisas/publicas/{codigo}/respostas:
     parameters:
       - $ref: '#/components/parameters/CodigoUuid'
@@ -434,6 +492,50 @@ paths:
           $ref: '#/components/responses/Erro'
         '503':
           $ref: '#/components/responses/Erro'
+  /api/auth/password-reset/request:
+    post:
+      tags: [Autenticação]
+      operationId: solicitarRedefinicaoSenha
+      summary: Envia instruções sem revelar se o e-mail está cadastrado
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202': { description: Resposta genérica para evitar enumeração de contas }
+        '403': { $ref: '#/components/responses/Erro' }
+        '429': { $ref: '#/components/responses/Erro' }
+  /api/auth/password-reset/complete:
+    post:
+      tags: [Autenticação]
+      operationId: concluirRedefinicaoSenha
+      summary: Altera a senha usando token de uso único e validade de 30 minutos
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { type: string, minLength: 43, maxLength: 43 }
+                password: { type: string, minLength: 12, maxLength: 1024, writeOnly: true }
+      responses:
+        '204': { description: Senha alterada e sessões anteriores revogadas }
+        '400': { $ref: '#/components/responses/Erro' }
+        '403': { $ref: '#/components/responses/Erro' }
+        '429': { $ref: '#/components/responses/Erro' }
   /api/auth/logout:
     post:
       tags: [Autenticação]
