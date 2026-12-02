@@ -90,6 +90,7 @@ export function createSetoresErrorHandler(): ErrorRequestHandler {
     }
     const pgError = error as { code?: string };
     if (pgError.code === '42P01' || pgError.code === '42501') {
+      console.error(`Setores indisponível; PostgreSQL SQLSTATE ${pgError.code}.`);
       return res.status(503).json({ error: 'Módulo de setores temporariamente indisponível.' });
     }
     return res.status(500).json({ error: 'Falha ao processar setores.' });
