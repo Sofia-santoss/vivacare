@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+﻿import type { Pool } from 'pg';
 import type { AtualizarEquipe, CriarEquipe, Equipe, FiltrosEquipe, PaginacaoEquipes, ResultadoListaEquipes } from './types.js';
 
 type EquipeRow = { id: string; setor_id: string; setor_nome: string; nome: string; descricao: string | null; ativa: boolean; criado_em: Date };
@@ -30,7 +30,7 @@ export class EquipesRepository implements RepositorioEquipes {
     );
     const rows = await this.pool.query<EquipeRow>(
       `SELECT ${projection} FROM public.equipes e JOIN public.setores s ON s.id=e.setor_id
-        WHERE ${where} ORDER BY s.nome,e.nome,e.id LIMIT $5 OFFSET $6`,
+        WHERE ${where} ORDER BY s.nome,e.nome,e.id LIMIT $6 OFFSET $7`,
       [...values, paginacao.pageSize, offset],
     );
     return { data: rows.rows.map(mapear), total: Number(count.rows[0]?.total ?? 0), page: paginacao.page, pageSize: paginacao.pageSize };
@@ -108,3 +108,4 @@ export class EquipesRepository implements RepositorioEquipes {
     return result.rows[0] ? mapear(result.rows[0]) : null;
   }
 }
+
