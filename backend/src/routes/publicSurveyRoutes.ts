@@ -85,9 +85,27 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
       description: pesquisa.description,
       sectorName: pesquisa.sectorName,
       questions,
+    }); 
+   } catch (error) {
+    const pgError = error as {
+      code?: string;
+      message?: string;
+      schema?: string;
+      table?: string;
+      column?: string;
+      constraint?: string;
+      routine?: string;
+    };
+
+    console.error('[VivaCare][pesquisa-publica] Erro PostgreSQL:', {
+      code: pgError.code,
+      message: pgError.message,
+      schema: pgError.schema,
+      table: pgError.table,
+      column: pgError.column,
+      constraint: pgError.constraint,
+      routine: pgError.routine,
     });
-  } catch {
-    console.error('Falha ao consultar a configuração pública da pesquisa.');
     return res.status(503).json({
       code: 'PUBLIC_SURVEY_UNAVAILABLE',
       message: 'Não foi possível carregar a pesquisa agora. Tente novamente.',
