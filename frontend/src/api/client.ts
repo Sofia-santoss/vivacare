@@ -32,23 +32,40 @@ export class ApiClientError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  const send = (token: string | null) => fetch(`${apiBaseUrl}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: {
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+      ...(['POST', 'PUT', 'PATCH', 'DELETE'].includes((init?.method ?? 'GET').toUpperCase()) && token
+        ? { 'X-CSRF-Token': token }
+        : {}),
+    },
+  });
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
-      ...init,
-      credentials: 'include',
-      headers: {
-        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(['POST', 'PUT', 'PATCH', 'DELETE'].includes((init?.method ?? 'GET').toUpperCase()) && csrfToken
-          ? { 'X-CSRF-Token': csrfToken }
-          : {}),
-        ...init?.headers,
-      },
-    });
+    response = await send(csrfToken);
   } catch {
     throw new ApiClientError('Não foi possível conectar à API. Verifique se o backend está iniciado.', 0, 'NETWORK_ERROR');
   }
 
-  const body: unknown = await response.json().catch(() => null);
+  let body: unknown = await response.json().catch(() => null);
+  const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes((init?.method ?? 'GET').toUpperCase());
+  const firstError = body as Partial<ApiErrorBody> | null;
+  const firstMessage = firstError?.message ?? (body as { error?: string } | null)?.error;
+  if (response.status === 403 && isMutation && firstMessage?.startsWith('Token CSRF')) {
+    try {
+      const csrfResponse = await fetch(`${apiBaseUrl}/auth/csrf`, { credentials: 'include' });
+      const csrfBody = await csrfResponse.json().catch(() => null) as { csrfToken?: string } | null;
+      if (csrfResponse.ok && csrfBody?.csrfToken) {
+        csrfToken = csrfBody.csrfToken;
+        response = await send(csrfToken);
+        body = await response.json().catch(() => null);
+      }
+    } catch {
+      // Keep the original API error if refreshing the CSRF token fails.
+    }
+  }
   if (!response.ok) {
     const errorBody = body as Partial<ApiErrorBody> | null;
     const apiMessage = errorBody?.message ?? (body as { error?: string } | null)?.error;

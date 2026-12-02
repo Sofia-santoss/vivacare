@@ -142,7 +142,8 @@ function csrfCookieOptions(secure: boolean) {
 }
 
 function createCsrfToken(tokenHash: string, secret: string): string {
-  const nonce = randomBytes(32).toString('base64url');
+  // Stable for a session so another tab refreshing /auth/csrf does not invalidate this tab.
+  const nonce = createHmac('sha256', secret).update(`${tokenHash}.csrf-nonce`).digest('base64url');
   const signature = createHmac('sha256', secret).update(`${tokenHash}.${nonce}`).digest('base64url');
   return `${nonce}.${signature}`;
 }
