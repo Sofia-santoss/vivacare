@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getIndicators, getSatisfactionIndicators, getTeamIndicators } from './api/client';
 import type { IndicatorRow, SatisfactionIndicatorRow, TeamIndicatorRow } from './api/contracts';
+import { PaginationControls } from './components/PaginationControls';
+import { RefreshButton } from './components/RefreshButton';
 
 type View = 'nps' | 'satisfaction' | 'teams';
 
@@ -50,8 +52,8 @@ function IndicatorStatus({ loading, error, total, page, totalPages, reload, setP
 }) {
   return <>
     {error && <p className="inline-notice" role="alert">{error}</p>}
-    <div className="ombudsman-summary">{loading ? 'Carregando indicadores…' : `${total} grupo(s) visíveis · página ${page} de ${totalPages}`}<button type="button" className="secondary" disabled={loading} onClick={reload}>{loading ? 'Atualizando…' : 'Atualizar'}</button></div>
-    {totalPages > 1 && <div className="management-pagination"><button type="button" disabled={loading || page <= 1} onClick={() => setPage(Math.max(1, page - 1))}>Anterior</button><span>Página {page} de {totalPages}</span><button type="button" disabled={loading || page >= totalPages} onClick={() => setPage(Math.min(totalPages, page + 1))}>Próxima</button></div>}
+    <div className="indicator-summary"><span>{loading ? 'Carregando indicadores…' : `${total} grupo(s) visíveis`}</span><RefreshButton onClick={reload} loading={loading} /></div>
+    <PaginationControls page={page} totalPages={totalPages} onPageChange={setPage} disabled={loading} />
   </>;
 }
 

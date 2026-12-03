@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiClientError, getIndicators, getOmbudsmanIndicators, getSatisfactionIndicators, getTeamIndicators } from './api/client';
 import type { IndicatorRow, SatisfactionIndicatorRow, TeamIndicatorRow } from './api/contracts';
+import { RefreshButton } from './components/RefreshButton';
 
 type Props = { onExit: () => void; previewMode?: boolean; autoRefresh?: boolean };
 type Sector = { id: string; name: string; answers: number; promoters: number; detractors: number };
@@ -97,7 +98,7 @@ export function ConnectedTvWall({ onExit, previewMode = false, autoRefresh = tru
   return <main className="tvwall">
     <header className="tvwall-header">
       <div className="tvwall-brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span>FHDOD</span><h1>VivaCare <span>— Experiência do Paciente</span></h1></div>
-      <div className="tvwall-controls"><span className="tvwall-live"><i />{previewMode ? 'Prévia sem dados' : loading ? 'Carregando API…' : error ? 'Dados parciais' : autoRefresh ? 'Atualiza a cada minuto' : 'Atualização automática pausada'}</span>{!previewMode && <button type="button" disabled={loading} onClick={() => void load()}>{loading ? 'Carregando…' : 'Atualizar'}</button>}<button onClick={onExit}>Sair da TV Wall</button></div>
+      <div className="tvwall-controls"><span className="tvwall-live"><i />{previewMode ? 'Prévia sem dados' : loading ? 'Carregando API…' : error ? 'Dados parciais' : autoRefresh ? 'Atualiza a cada minuto' : 'Atualização automática pausada'}</span>{!previewMode && <RefreshButton onClick={() => void load()} loading={loading} /> }<button onClick={onExit}>Sair da TV Wall</button></div>
     </header>
     {error && <p role="alert" className="tvwall-error">{error}</p>}
     {previewMode && <p role="status" className="tvwall-error">A prévia não consulta dados reais. Entre com uma conta autorizada para ver a TV Wall conectada.</p>}

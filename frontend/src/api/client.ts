@@ -32,8 +32,11 @@ export class ApiClientError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
   const send = (token: string | null) => fetch(`${apiBaseUrl}${path}`, {
     ...init,
+    signal: controller.signal,
     credentials: 'include',
     headers: {
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
@@ -44,38 +47,54 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   });
   try {
-    response = await send(csrfToken);
-  } catch {
-    throw new ApiClientError('Não foi possível conectar à API. Verifique se o backend está iniciado.', 0, 'NETWORK_ERROR');
-  }
-
-  let body: unknown = await response.json().catch(() => null);
-  const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes((init?.method ?? 'GET').toUpperCase());
-  const firstError = body as Partial<ApiErrorBody> | null;
-  const firstMessage = firstError?.message ?? (body as { error?: string } | null)?.error;
-  if (response.status === 403 && isMutation && firstMessage?.startsWith('Token CSRF')) {
     try {
-      const csrfResponse = await fetch(`${apiBaseUrl}/auth/csrf`, { credentials: 'include' });
-      const csrfBody = await csrfResponse.json().catch(() => null) as { csrfToken?: string } | null;
-      if (csrfResponse.ok && csrfBody?.csrfToken) {
-        csrfToken = csrfBody.csrfToken;
-        response = await send(csrfToken);
-        body = await response.json().catch(() => null);
-      }
+      response = await send(csrfToken);
     } catch {
-      // Keep the original API error if refreshing the CSRF token fails.
+      if (controller.signal.aborted) {
+        throw new ApiClientError('A API demorou mais de 15 segundos para responder. Tente novamente.', 0, 'REQUEST_TIMEOUT');
+      }
+      throw new ApiClientError('Não foi possível conectar à API. Verifique sua conexão e tente novamente.', 0, 'NETWORK_ERROR');
     }
+
+    let body: unknown = await response.json().catch(() => null);
+    if (controller.signal.aborted) {
+      throw new ApiClientError('A API demorou mais de 15 segundos para responder. Tente novamente.', 0, 'REQUEST_TIMEOUT');
+    }
+    const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes((init?.method ?? 'GET').toUpperCase());
+    const firstError = body as Partial<ApiErrorBody> | null;
+    const firstMessage = firstError?.message ?? (body as { error?: string } | null)?.error;
+    if (response.status === 403 && isMutation && firstMessage?.startsWith('Token CSRF')) {
+      try {
+        const csrfResponse = await fetch(`${apiBaseUrl}/auth/csrf`, { credentials: 'include', signal: controller.signal });
+        const csrfBody = await csrfResponse.json().catch(() => null) as { csrfToken?: string } | null;
+        if (csrfResponse.ok && csrfBody?.csrfToken) {
+          csrfToken = csrfBody.csrfToken;
+          response = await send(csrfToken);
+          body = await response.json().catch(() => null);
+          if (controller.signal.aborted) {
+            throw new ApiClientError('A API demorou mais de 15 segundos para responder. Tente novamente.', 0, 'REQUEST_TIMEOUT');
+          }
+        }
+      } catch (error) {
+        if (controller.signal.aborted) {
+          throw new ApiClientError('A API demorou mais de 15 segundos para responder. Tente novamente.', 0, 'REQUEST_TIMEOUT');
+        }
+        // Keep the original API error if refreshing the CSRF token fails.
+      }
+    }
+    if (!response.ok) {
+      const errorBody = body as Partial<ApiErrorBody> | null;
+      const apiMessage = errorBody?.message ?? (body as { error?: string } | null)?.error;
+      throw new ApiClientError(
+        apiMessage || 'A solicitação não foi concluída. Tente novamente.',
+        response.status,
+        errorBody?.code || 'HTTP_ERROR',
+      );
+    }
+    return body as T;
+  } finally {
+    window.clearTimeout(timeoutId);
   }
-  if (!response.ok) {
-    const errorBody = body as Partial<ApiErrorBody> | null;
-    const apiMessage = errorBody?.message ?? (body as { error?: string } | null)?.error;
-    throw new ApiClientError(
-      apiMessage || 'A solicitação não foi concluída. Tente novamente.',
-      response.status,
-      errorBody?.code || 'HTTP_ERROR',
-    );
-  }
-  return body as T;
 }
 
 export function getPublicSurvey(code: string): Promise<PublicSurvey> {

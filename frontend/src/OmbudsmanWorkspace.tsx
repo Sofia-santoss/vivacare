@@ -5,6 +5,7 @@ import {
   updateOmbudsmanStatus,
 } from './api/client';
 import type { OmbudsmanHistoryEntry, OmbudsmanRecord, OmbudsmanSector, OmbudsmanStatus } from './api/contracts';
+import { RefreshButton } from './components/RefreshButton';
 
 const statuses: Record<OmbudsmanStatus, string> = {
   RECEBIDA: 'Recebida', EM_ANALISE: 'Em análise', AGUARDANDO_CONTATO: 'Aguardando contato',
@@ -71,7 +72,7 @@ export function OmbudsmanWorkspace({ previewMode = false, autoRefresh = true }: 
   const visible = sector ? records.filter((record) => record.setor_id === sector) : records;
 
   return <section className="ombudsman">
-    <div className="ombudsman-heading"><div><div className="eyebrow">ACOMPANHAMENTO E RESPOSTA</div><h2>Ouvidoria</h2><p>Manifestações e histórico carregados da API protegida.</p></div><button className="secondary" onClick={() => void loadRecords()}>Atualizar</button></div>
+    <div className="ombudsman-heading"><div><div className="eyebrow">ACOMPANHAMENTO E RESPOSTA</div><h2>Ouvidoria</h2><p>Manifestações e histórico carregados da API protegida.</p></div><RefreshButton onClick={() => void loadRecords()} loading={loading} /></div>
     <div className="ombudsman-filters">
       <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Todos</option>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Setor<select value={sector} onChange={(event) => setSector(event.target.value)}><option value="">Todos os setores</option>{sectors.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></label>

@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import { ApiClientError, cancelManagementSchedule, getManagementRecords, updateManagementStatus } from '../api/client';
 import type { ManagementListResult, ManagementResource } from '../api/contracts';
 import { Button } from './Button';
+import { PaginationControls } from './PaginationControls';
+import { RefreshButton } from './RefreshButton';
 import { ManagementRecordDialog } from './ManagementRecordDialog';
 
 type ManagementSection = 'Setores' | 'Equipes' | 'Turnos' | 'Escalas' | 'Usuários' | 'Pesquisas' | 'Perguntas';
@@ -137,7 +139,7 @@ export function ManagementApiList({ section }: { section: ManagementSection }) {
 
   return <section className="management-list-section">
     <div className="list-heading"><div><h2>{section}</h2><p>Registros carregados da API do VivaCare.</p></div>
-      <div className="dashboard-actions"><Button className="list-create-button" onClick={() => setCreating(true)}>＋ {section === 'Usuários' ? 'Convidar usuário' : 'Novo cadastro'}</Button><Button variante="secundario" className="list-create-button" onClick={() => setReloadKey((value) => value + 1)} disabled={loading}>{loading ? 'Atualizando...' : 'Atualizar'}</Button></div>
+      <div className="dashboard-actions"><Button className="list-create-button" onClick={() => setCreating(true)}>＋ {section === 'Usuários' ? 'Convidar usuário' : 'Novo cadastro'}</Button><RefreshButton className="list-refresh-button" onClick={() => setReloadKey((value) => value + 1)} loading={loading} /></div>
     </div>
     {(error || actionError) && <p className="inline-notice" role="alert">{error || actionError}</p>}
     {successNotice && <p className="inline-notice" role="status">{successNotice}</p>}
@@ -154,7 +156,7 @@ export function ManagementApiList({ section }: { section: ManagementSection }) {
               : <span className="muted">Ative para liberar o link</span>}</td>}<td><button type="button" className="row-action" onClick={() => setEditingRecord(record)}>Editar</button>{' '}<button type="button" className="row-action" disabled={cancelled || savingId === String(record.id)} onClick={() => void changeRecordStatus(record)}>{savingId === String(record.id) ? 'Salvando...' : section === 'Escalas' ? 'Cancelar escala' : active ? 'Desativar' : 'Ativar'}</button></td></tr>;
           })}</tbody>
         </table></div>
-        <div className="management-pagination"><button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Anterior</button><span>Página {page} de {totalPages}</span><button type="button" disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>Próxima</button></div>
+        <PaginationControls page={page} totalPages={totalPages} onPageChange={setPage} disabled={loading} />
       </> : !error && <div className="dashboard-card management-empty"><strong>Nenhum registro encontrado</strong><p>A API não retornou registros para esta consulta.</p></div>}
     {creating && <ManagementRecordDialog section={section} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setSuccessNotice(section === 'Usuários' ? 'A solicitação de convite foi recebida. A API não confirma a entrega do e-mail; verifique o provedor SMTP antes de orientar a pessoa convidada.' : 'Cadastro salvo na API.'); setReloadKey((value) => value + 1); }} />}
     {editingRecord && <ManagementRecordDialog section={section} record={editingRecord} onClose={() => setEditingRecord(null)} onCreated={() => { setEditingRecord(null); setSuccessNotice('Alterações salvas na API.'); setReloadKey((value) => value + 1); }} />}
