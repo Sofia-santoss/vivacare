@@ -21,6 +21,7 @@ type TeamOption = Option & { setorId: string };
 type Props = { section: ManagementSection; onClose: () => void; onCreated: () => void; record?: Record<string, unknown> };
 
 export function ManagementRecordDialog({ section, onClose, onCreated, record }: Props) {
+  const currentProfile = record?.perfil as { id?: string; code?: string } | undefined;
   const [sectors, setSectors] = useState<Option[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [shifts, setShifts] = useState<Option[]>([]);
@@ -30,6 +31,11 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [questionType, setQuestionType] = useState(String(record?.tipo_resposta ?? 'TEXTO'));
+  const [noteMinimum, setNoteMinimum] = useState(String(record?.nota_minima ?? 1));
+  const [noteMaximum, setNoteMaximum] = useState(String(record?.nota_maxima ?? 5));
+  const [selectedProfileId, setSelectedProfileId] = useState(String(currentProfile?.id ?? ''));
+  const [selectedSectorIds, setSelectedSectorIds] = useState<string[]>(Array.isArray(record?.setorIds) ? record.setorIds.map(String) : []);
+  const selectedProfileCode = profiles.find((profile) => profile.id === selectedProfileId)?.code ?? currentProfile?.code ?? '';
 
   const [selectedSectorId, setSelectedSectorId] = useState(
     String(record?.setorId ?? record?.setor_id ?? ''),
@@ -41,7 +47,7 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
   useEffect(() => {
     let active = true;
     const loadOptions = async () => {
-      const needsSectors = section === 'Equipes' || section === 'Escalas';
+      const needsSectors = section === 'Equipes' || section === 'Escalas' || resourceBySection[section] === 'usuarios';
       const needsTeams = section === 'Escalas';
       const needsShifts = section === 'Escalas';
       const needsSurveyOptions = section === 'Perguntas';
@@ -101,10 +107,10 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
     else if (section === 'Turnos') payload = { nome: text('nome'), horaInicio: text('horaInicio'), horaFim: text('horaFim') };
     else if (section === 'Escalas') payload = { setorId: text('setorId'), equipeId: text('equipeId'), turnoId: text('turnoId'), data: text('data'), observacoes: text('observacoes') || null };
     else if (section === 'Pesquisas') payload = { setorId: text('setorId'), titulo: text('titulo'), descricao: text('descricao') || null };
-    else if (section === 'Perguntas') payload = { pesquisaId: text('pesquisaId'), texto: text('texto'), etapa: text('etapa'), tipoResposta: text('tipoResposta'), obrigatoria: values.get('obrigatoria') === 'on', ordem: Number(text('ordem')), opcoes: questionType === 'OPCAO' ? text('opcoes').split('\n').map((option) => option.trim()).filter(Boolean) : [] };
+    else if (section === 'Perguntas') payload = { pesquisaId: text('pesquisaId'), texto: text('texto'), etapa: text('etapa'), tipoResposta: text('tipoResposta'), obrigatoria: values.get('obrigatoria') === 'on', ordem: Number(text('ordem')), opcoes: questionType === 'OPCAO' ? text('opcoes').split('\n').map((option) => option.trim()).filter(Boolean) : [], finalidadeNota: questionType === 'NOTA' ? 'SATISFACAO_SETORIAL' : null, notaMinima: questionType === 'NOTA' ? Number(text('notaMinima')) : null, notaMaxima: questionType === 'NOTA' ? Number(text('notaMaxima')) : null };
     else payload = record
       ? { nome: text('nome'), email: text('email') }
-      : { nome: text('nome'), email: text('email'), perfilId: text('perfilId') };
+      : { nome: text('nome'), email: text('email'), perfilId: text('perfilId'), setorIds: values.getAll('setorIds').map(String) };
 
     setBusy(true);
     setError('');
@@ -112,7 +118,10 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
       if (record) {
         await updateManagementRecord(resourceBySection[section], String(record.id), payload);
         if (section === 'Usuários' && text('perfilId') && text('perfilId') !== String((record.perfil as { id?: string } | undefined)?.id ?? '')) {
-          await updateManagementUserProfile(String(record.id), text('perfilId'));
+          await updateManagementUserProfile(String(record.id), text('perfilId'), values.getAll('setorIds').map(String));
+        }
+        if (resourceBySection[section] === 'usuarios' && text('perfilId') === String(currentProfile?.id ?? '')) {
+          await updateManagementUserProfile(String(record.id), text('perfilId'), values.getAll('setorIds').map(String));
         }
       }
       else await createManagementRecord(resourceBySection[section], payload);
@@ -199,8 +208,9 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
           <label className="field-label">Tipo de resposta<select name="tipoResposta" required value={questionType} onChange={(event) => setQuestionType(event.target.value)}>
             <option value="TEXTO">Texto livre</option><option value="SIM_NAO">Sim ou não</option>
             <option value="OPCAO">Escolher entre alternativas</option>
-            <option value="NOTA" disabled={!record}>Nota (depende da migration de escalas)</option>
+            <option value="NOTA">Nota de satisfação (1 a 5)</option>
           </select></label>
+          {questionType === 'NOTA' && <div className="form-grid"><label className="field-label">Nota minima<input name="notaMinima" type="number" min="1" max="4" step="1" required value={noteMinimum} onChange={(event) => setNoteMinimum(event.target.value)} /></label><label className="field-label">Nota maxima<input name="notaMaxima" type="number" min="2" max="5" step="1" required value={noteMaximum} onChange={(event) => setNoteMaximum(event.target.value)} /></label><small>A faixa deve estar entre 1 e 5 e ter limite minimo menor que o maximo.</small></div>}
           {questionType === 'OPCAO' && <label className="field-label">Alternativas (uma por linha)<textarea name="opcoes" required rows={4} maxLength={20000} defaultValue={Array.isArray(record?.opcoes) ? (record.opcoes as string[]).join('\n') : ''} placeholder={'Muito bom\nBom\nRegular\nRuim'} /><small>Cadastre de 2 a 100 alternativas sem repetir valores.</small></label>}
           <label className="field-label">Posição na pesquisa<input name="ordem" type="number" min="1" max="1000" step="1" required defaultValue={String(record?.ordem ?? 1)} /></label>
           <label className="form-check"><input name="obrigatoria" type="checkbox" defaultChecked={record ? Boolean(record.obrigatoria) : true} /><span>Resposta obrigatória</span></label>
@@ -208,7 +218,8 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
         {section === 'Usuários' && <>
           <label className="field-label">Nome completo<input name="nome" required maxLength={150} autoFocus defaultValue={String(record?.nome ?? '')} /></label>
           <label className="field-label">E-mail<input name="email" type="email" required maxLength={254} defaultValue={String(record?.email ?? '')} /></label>
-          <label className="field-label">Perfil<select name="perfilId" required defaultValue={record ? String((record.perfil as { id?: string } | undefined)?.id ?? '') : ''}><option value="" disabled>Selecione um perfil</option>{profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label>
+          <label className="field-label">Perfil<select name="perfilId" required value={selectedProfileId} onChange={(event) => setSelectedProfileId(event.target.value)}><option value="" disabled>Selecione um perfil</option>{profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select></label>
+          {selectedProfileCode === 'ADMIN_SETOR' && <label className="field-label">Setores autorizados<select name="setorIds" multiple required size={Math.min(6, Math.max(2, sectors.length))} value={selectedSectorIds} onChange={(event) => setSelectedSectorIds(Array.from(event.currentTarget.selectedOptions, (option) => option.value))}>{sectors.map((sector) => <option key={sector.id} value={sector.id}>{sector.nome}</option>)}</select><small>Use Ctrl (Windows) ou Command (Mac) para selecionar mais de um setor.</small></label>}
           {!record && <p className="integration-note">O sistema solicitará o envio de um convite. A entrega depende da configuração de e-mail do backend.</p>}
         </>}
         <div className="dialog-actions"><Button type="button" variante="secundario" onClick={onClose} disabled={busy}>Cancelar</Button><Button type="submit" disabled={busy || loadingOptions}>{busy ? 'Enviando...' : record ? 'Salvar alterações' : 'Salvar'}</Button></div>

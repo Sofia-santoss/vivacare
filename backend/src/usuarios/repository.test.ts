@@ -8,7 +8,15 @@ function fakePool(onQuery?: (sql: string, values?: unknown[]) => unknown) {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const query = vi.fn(async (sql: string, values?: unknown[]) => {
     calls.push({ sql, values });
-    if (onQuery) return onQuery(sql, values) as never;
+    if (onQuery) {
+      const result = onQuery(sql, values) as { rows?: unknown[]; rowCount?: number } | undefined;
+      if (sql.includes('SELECT codigo FROM public.perfis') && !result?.rows?.length) {
+        return { rows: [{ codigo: 'OUVIDORIA' }], rowCount: 1 } as never;
+      }
+      return (result ?? { rows: [], rowCount: 1 }) as never;
+    }
+    if (sql.includes('SELECT codigo FROM public.perfis')) return { rows: [{ codigo: 'OUVIDORIA' }], rowCount: 1 };
+    if (sql.includes('SELECT count(*)::text AS total FROM public.setores')) return { rows: [{ total: '0' }], rowCount: 1 };
     if (sql.includes('INSERT INTO public.usuarios')) return { rows: [{ id: '22' }], rowCount: 1 };
     if (sql.includes('SELECT u.id::text, u.nome')) return { rows: [{ id: '22', nome: 'Pessoa', email: 'p@example.test', ativo: false, criado_em: new Date(), perfil_id: '3', perfil_codigo: 'OUVIDORIA', perfil_nome: 'Ouvidoria', senha_hash: 'invite$hash$expiry' }], rowCount: 1 };
     return { rows: [], rowCount: 1 };
@@ -33,6 +41,27 @@ describe('transações de usuários', () => {
     expect(calls.some(({ sql, values }) => sql.includes('INSERT INTO public.eventos_auditoria') && values?.includes('usuario.convidado'))).toBe(true);
     expect(calls.at(-1)?.sql).toBe('COMMIT');
     expect(calls.flatMap(({ values }) => values ?? []).some((value) => typeof value === 'string' && value === delivered?.url)).toBe(false);
+  });
+
+  it('exige setores ativos do hospital para um convite de Gestor de Setor', async () => {
+    const { pool, calls } = fakePool((sql) => {
+      if (sql.includes('SELECT codigo FROM public.perfis')) return { rows: [{ codigo: 'ADMIN_SETOR' }], rowCount: 1 };
+      if (sql.includes('SELECT count(*)::text AS total FROM public.setores')) return { rows: [{ total: '1' }], rowCount: 1 };
+      if (sql.includes('INSERT INTO public.usuarios')) return { rows: [{ id: '22' }], rowCount: 1 };
+      if (sql.includes('SELECT u.id::text, u.nome')) return { rows: [{ id: '22', nome: 'Pessoa', email: 'p@example.test', ativo: false, criado_em: new Date(), perfil_id: '3', perfil_codigo: 'ADMIN_SETOR', perfil_nome: 'Gestor de Setor', senha_hash: 'invite$hash$expiry' }], rowCount: 1 };
+      return undefined;
+    });
+    const repo = new UsuariosRepository(pool, 'https://app.example.test/primeiro-acesso', vi.fn());
+    await expect(repo.convidar('4', '10', { nome: 'Pessoa', email: 'p@example.test', perfilId: '3', setorIds: ['7'] })).resolves.toBe(true);
+    expect(calls.some(({ sql, values }) => sql.includes('INSERT INTO public.usuario_setores') && String(values?.[1]).includes('7'))).toBe(true);
+
+    const noScope = fakePool((sql) => sql.includes('SELECT codigo FROM public.perfis')
+      ? { rows: [{ codigo: 'ADMIN_SETOR' }], rowCount: 1 }
+      : undefined);
+    await expect(new UsuariosRepository(noScope.pool, '', vi.fn()).convidar('4', '10', {
+      nome: 'Pessoa', email: 'p@example.test', perfilId: '3', setorIds: [],
+    })).rejects.toMatchObject({ code: 'SECTORS_REQUIRED' });
+    expect(noScope.calls.some(({ sql }) => sql.includes('INSERT INTO public.usuarios'))).toBe(false);
   });
 
   it('reverte criação se auditoria falhar', async () => {
@@ -74,7 +103,7 @@ describe('transações de usuários', () => {
     let active = false;
     const deliveries: Convite[] = [];
     const { pool, calls } = fakePool((sql, values) => {
-      if (sql.includes('UPDATE public.usuarios AS u SET nome=$3')) {
+      if (sql.includes('UPDATE public.usuarios AS u SET perfil_id=$6, nome=$3')) {
         if (!inserted) return { rows: [], rowCount: 0 };
         currentMarker = String(values?.[3]);
         return { rows: [{ id: '22' }], rowCount: 1 };
@@ -102,13 +131,13 @@ describe('transações de usuários', () => {
     const firstToken = new URLSearchParams(new URL(deliveries[0]!.url).hash.slice(1)).get('token')!;
     const secondToken = new URLSearchParams(new URL(deliveries[1]!.url).hash.slice(1)).get('token')!;
     expect(secondToken).not.toBe(firstToken);
-    expect(calls.some(({ sql, values }) => sql.includes('UPDATE public.usuarios AS u SET nome=$3') && String(values?.[3]).startsWith('invite$'))).toBe(true);
+    expect(calls.some(({ sql, values }) => sql.includes('UPDATE public.usuarios AS u SET perfil_id=$6, nome=$3') && String(values?.[3]).startsWith('invite$'))).toBe(true);
     await expect(repo.aceitarConvite(firstToken, 'scrypt$fake')).resolves.toBe(false);
     await expect(repo.aceitarConvite(secondToken, 'scrypt$fake')).resolves.toBe(true);
     await expect(repo.aceitarConvite(secondToken, 'scrypt$fake')).resolves.toBe(false);
   });
 
-  it('reverte ao falhar entrega sem expor token e representa falha após envio antes do commit', async () => {
+  it('commita convite antes de enviar e não entrega token se o commit falhar', async () => {
     const { pool, calls } = fakePool((sql) => {
       if (sql.includes('INSERT INTO public.usuarios')) return { rows: [{ id: '22' }], rowCount: 1 };
       if (sql.includes('SELECT u.id::text, u.nome')) return { rows: [{ id: '22', nome: 'Pessoa', email: 'p@example.test', ativo: false, criado_em: new Date(), perfil_id: '3', perfil_codigo: 'OUVIDORIA', perfil_nome: 'Ouvidoria', senha_hash: 'invite$hash$expiry' }], rowCount: 1 };
@@ -118,17 +147,19 @@ describe('transações de usuários', () => {
     let delivered: Convite | undefined;
     const repo = new UsuariosRepository(pool, 'https://app.example.test', async (invite) => { delivered = invite; });
     await expect(repo.convidar('4', '10', { nome: 'Pessoa', email: 'p@example.test', perfilId: '3' }))
-      .rejects.toBeInstanceOf(FalhaEntregaConvite);
-    expect(delivered?.url).toContain('#token=');
+      .rejects.toThrow('commit recusado');
+    expect(delivered).toBeUndefined();
     expect(calls.at(-1)?.sql).toBe('ROLLBACK');
-    const failureRepo = new UsuariosRepository(pool, 'https://app.example.test', async () => { throw new Error('provider secret token'); });
+    const deliveryFailurePool = fakePool();
+    const failureRepo = new UsuariosRepository(deliveryFailurePool.pool, 'https://app.example.test', async () => { throw new Error('provider secret token'); });
     await expect(failureRepo.convidar('4', '10', { nome: 'Pessoa', email: 'p@example.test', perfilId: '3' }))
       .rejects.toMatchObject({ name: 'FalhaEntregaConvite', message: 'Falha ao entregar convite.' });
+    expect(deliveryFailurePool.calls.at(-1)?.sql).toBe('COMMIT');
   });
 
   it('bloqueia alteração de perfil da conta Super Admin antes do UPDATE', async () => {
     const { pool, calls } = fakePool((sql) => {
-      if (sql.includes('SELECT p.codigo AS profile_code')) return { rows: [{ profile_code: 'SUPER_ADMIN' }], rowCount: 1 };
+      if (sql.includes('SELECT p.codigo AS profile_code')) return { rows: [{ profile_code: 'SUPER_ADMIN', profile_id: '1' }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     });
     const repo = new UsuariosRepository(pool, 'https://app.example.test', vi.fn());
@@ -144,7 +175,7 @@ describe('transações de usuários', () => {
     expect(calls[0]?.sql).toContain('WHERE u.id=$1 AND u.hospital_id=$2');
     expect(calls[0]?.values).toEqual(['22', '4']);
     const targetSuperAdmin = await fakePool((sql) => {
-      if (sql.includes('SELECT p.codigo AS profile_code')) return { rows: [{ profile_code: 'ADMIN_SETOR' }], rowCount: 1 };
+      if (sql.includes('SELECT p.codigo AS profile_code')) return { rows: [{ profile_code: 'ADMIN_SETOR', profile_id: '3' }], rowCount: 1 };
       return { rows: [], rowCount: 0 };
     });
     const repo2 = new UsuariosRepository(targetSuperAdmin.pool, 'https://app.example.test', vi.fn());

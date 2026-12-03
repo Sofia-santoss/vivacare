@@ -129,18 +129,18 @@ export function submitOmbudsmanRequest(
 }
 
 export async function loginStaff(email: string, password: string): Promise<{ user: StaffUser }> {
-  const result = await request<{ user: { userId: string; name: string; email: string; profile: { code: string } }; csrfToken: string }>(
+  const result = await request<{ user: { userId: string; name: string; email: string; profile: { code: string }; mustChangePassword: boolean }; csrfToken: string }>(
     '/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) },
   );
   csrfToken = result.csrfToken;
-  return { user: { id: result.user.userId, name: result.user.name, email: result.user.email, role: result.user.profile.code, mustChangePassword: false } };
+  return { user: { id: result.user.userId, name: result.user.name, email: result.user.email, role: result.user.profile.code, mustChangePassword: result.user.mustChangePassword } };
 }
 
 export async function getStaffSession(): Promise<StaffSessionResult> {
-  const result = await request<{ user: { userId: string; name: string; email: string; profile: { code: string } } }>('/auth/me');
+  const result = await request<{ user: { userId: string; name: string; email: string; profile: { code: string }; mustChangePassword: boolean } }>('/auth/me');
   const csrf = await request<{ csrfToken: string }>('/auth/csrf');
   csrfToken = csrf.csrfToken;
-  return { authenticated: true, user: { id: result.user.userId, name: result.user.name, email: result.user.email, role: result.user.profile.code, mustChangePassword: false } };
+  return { authenticated: true, user: { id: result.user.userId, name: result.user.name, email: result.user.email, role: result.user.profile.code, mustChangePassword: result.user.mustChangePassword } };
 }
 
 export async function logoutStaff(): Promise<void> {
@@ -201,9 +201,9 @@ export function updateManagementStatus(
   });
 }
 
-export function updateManagementUserProfile(id: string, profileId: string): Promise<unknown> {
+export function updateManagementUserProfile(id: string, profileId: string, setorIds: string[]): Promise<unknown> {
   return request(`/usuarios/${encodeURIComponent(id)}/perfil`, {
-    method: 'PATCH', body: JSON.stringify({ perfilId: profileId }),
+    method: 'PATCH', body: JSON.stringify({ perfilId: profileId, setorIds }),
   });
 }
 

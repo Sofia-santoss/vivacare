@@ -13,18 +13,17 @@ function tratarErroBanco(error: unknown): never {
     schema?: string;
     table?: string;
     column?: string;
-    routine?: string;
     message?: string;
   };
 
+  const diagnosticMessage = ['42501', '42P01', '42703'].includes(pgError.code ?? '') ? pgError.message : undefined;
   console.error('[VivaCare][setores] Erro PostgreSQL:', {
     code: pgError.code,
-    message: pgError.message,
+    message: diagnosticMessage,
     schema: pgError.schema,
     table: pgError.table,
     column: pgError.column,
     constraint: pgError.constraint,
-    routine: pgError.routine,
   });
 
   if (pgError.code === '23505' && pgError.constraint === 'uq_setor_hospital_nome') {

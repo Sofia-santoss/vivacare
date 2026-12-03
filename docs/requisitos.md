@@ -38,6 +38,9 @@ Estados: **Implementado em código** significa que há rota/interface; não comp
 | RF-10 | A equipe consulta setores, equipes, turnos, escalas e usuários autorizados. | A API pagina resultados e filtra pelo escopo da sessão; o frontend exibe carregamento, erro, vazio e paginação. | Backend e listagens de frontend implementados; validação com banco pendente. |
 | RF-11 | Um administrador convida e administra usuários. | Criação, atualização, status e perfil respeitam permissões e registram auditoria. | Rotas implementadas; entrega de convite e banco pendentes. |
 | RF-12 | A equipe consulta indicadores e administra manifestações. | A API autenticada exibe NPS agregado por setor/data/turno, suprime grupos com menos de três respostas e oferece consulta, classificação, histórico e atualização de manifestações. | Implementado em código; indicadores de satisfação/equipe dependem da proposta de schema. |
+| RF-13 | A pesquisa salva respostas parciais sem identificar o paciente. | Ao avançar, a API grava as respostas em rascunho anônimo; o envio final remove o rascunho. | Implementado em código; depende da proposta 011. Retomada após fechar/recarregar ainda não disponível. |
+| RF-14 | A equipe redefine a senha por e-mail. | A solicitação não revela se o e-mail existe; o link é de uso único, expira em 30 minutos e revoga sessões anteriores. | Implementado em código; depende da proposta 011 e da configuração SMTP/URL HTTPS. |
+| RF-15 | A equipe configura preferências de atualização e visibilidade da TV Wall. | As preferências mantêm-se neste navegador entre sessões e controlam as telas correspondentes. | Implementado em código com `localStorage`; preferência compartilhada do hospital ainda não está no escopo. |
 
 ## 4. Requisitos não funcionais
 
@@ -70,6 +73,7 @@ Estados: **Implementado em código** significa que há rota/interface; não comp
 5. Implementar agregações de Ouvidoria caso sejam requisito; hoje há API de gestão de manifestações e indicadores de NPS, sem painel agregado de Ouvidoria.
 6. Confirmar matriz de permissões e regras de escopo com os responsáveis pelo banco.
 7. Confirmar navegadores/dispositivos e metas de desempenho de aceite.
+8. Revisar/aplicar a proposta 011 em homologação e configurar o envio SMTP/URL de redefinição antes de validar RF-13/RF-14 no ambiente publicado.
 
 ## 7. Rastreabilidade
 

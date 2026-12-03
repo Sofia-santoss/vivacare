@@ -46,8 +46,7 @@ export function createUsuariosRouter(pool: Pool, repository: UsuariosRepository)
     } catch (error) {
       const pgError = error as { code?: string };
       if (error instanceof FalhaEntregaConvite) {
-        console.error('Convite não processado.');
-        return res.status(202).json({ message: 'Solicitação recebida.' });
+        return res.status(503).json({ code: 'INVITATION_DELIVERY_FAILED', error: 'O convite não foi enviado. Verifique a configuração de e-mail do backend.' });
       }
       if (pgError.code === '23505') {
         return res.status(202).json({ message: 'Solicitação recebida.' });
@@ -72,7 +71,8 @@ export function createUsuariosRouter(pool: Pool, repository: UsuariosRepository)
 
   router.patch('/:id/perfil', authenticated, requirePermission(pool, PERMISSIONS.usersChangeProfile), async (req, res, next) => {
     try {
-      const user = await repository.alterarPerfil(req.auth!.hospitalId, req.auth!.userId, validarId(req.params.id), validarPerfil(req.body));
+      const { perfilId, setorIds } = validarPerfil(req.body);
+      const user = await repository.alterarPerfil(req.auth!.hospitalId, req.auth!.userId, validarId(req.params.id), perfilId, setorIds);
       return user ? res.json({ data: user }) : res.status(404).json({ error: 'Usuário ou perfil não encontrado.' });
     } catch (error) { return next(error); }
   });

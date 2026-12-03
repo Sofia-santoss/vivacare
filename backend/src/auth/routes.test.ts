@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
 import type { NodeEnv } from '../config/nodeEnv.js';
 import {
+  createAuthErrorHandler,
   createAuthRouter,
   createAuthenticationMiddleware,
   createCsrfProtection,
@@ -19,13 +20,14 @@ const principalRow = {
   user_id: '42', name: 'Conta sintética', email: 'equipe@example.invalid',
   hospital_id: '2',
   profile_id: profile.id, profile_code: profile.code, profile_name: profile.name,
-  sector_ids: ['7'],
+  sector_ids: ['7'], must_change_password: false,
 };
 
 function makeHarness(nodeEnv: NodeEnv = 'development', ipLimitEnabled = false) {
   let credential: { id: string; nome: string; email: string; senha_hash: string; ativo: boolean } | undefined;
   let validSession = true;
   let permissionAllowed = true;
+  let mustChangePassword = false;
   let activeTokenHash = '';
   let ipAllowed = true;
   const lockouts = new Map<string, { failures: number; startedAt: number; until: number }>();
@@ -34,7 +36,7 @@ function makeHarness(nodeEnv: NodeEnv = 'development', ipLimitEnabled = false) {
       const matched = credential && credential.email.toLowerCase() === values?.[0];
       return { rows: matched ? [credential] : [], rowCount: matched ? 1 : 0 };
     }
-    if (sql.includes('GROUP BY u.id, p.id')) return { rows: [principalRow], rowCount: 1 };
+    if (sql.includes('GROUP BY u.id, p.id')) return { rows: [{ ...principalRow, must_change_password: mustChangePassword }], rowCount: 1 };
     if (sql.includes('FROM public.perfis_permissoes')) return { rows: [{ allowed: permissionAllowed }], rowCount: 1 };
     throw new Error(`consulta inesperada no mock: ${sql.slice(0, 60)}`);
   });
@@ -99,6 +101,7 @@ function makeHarness(nodeEnv: NodeEnv = 'development', ipLimitEnabled = false) {
     setCredential(value: typeof credential) { credential = value; },
     setValidSession(value: boolean) { validSession = value; },
     setPermissionAllowed(value: boolean) { permissionAllowed = value; },
+    setMustChangePassword(value: boolean) { mustChangePassword = value; },
     setIpAllowed(value: boolean) { ipAllowed = value; },
   };
   return { app, poolQuery, sessions, state, lockouts, reserveIpRequest };
@@ -148,6 +151,29 @@ describe('rotas HTTP de autenticação', () => {
     const cookies = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
     expect(cookies.some((cookie) => cookie.startsWith('vivacare_session=') && /HttpOnly/i.test(cookie) && /SameSite=Lax/i.test(cookie))).toBe(true);
     expect(cookies.some((cookie) => cookie.startsWith('vivacare_csrf=') && !/HttpOnly/i.test(cookie))).toBe(true);
+  });
+
+  it('propaga a troca obrigatória de senha no login e na sessão', async () => {
+    const harness = makeHarness();
+    harness.state.setCredential({ id: '42', nome: 'Conta sintética', email: 'equipe@example.invalid', senha_hash: passwordHash, ativo: true });
+    harness.state.setMustChangePassword(true);
+    const agent = request.agent(harness.app);
+    const login = await agent.post('/auth/login').set('Origin', 'http://localhost:5173')
+      .send({ email: 'equipe@example.invalid', password: 'Senha-forte-sintetica-42' });
+    expect(login.body.user.mustChangePassword).toBe(true);
+    expect((await agent.get('/auth/me')).body.user.mustChangePassword).toBe(true);
+  });
+
+  it('bloqueia permissões protegidas enquanto a senha obrigatória não for redefinida', async () => {
+    const harness = makeHarness();
+    harness.state.setCredential({ id: '42', nome: 'Conta sintética', email: 'equipe@example.invalid', senha_hash: passwordHash, ativo: true });
+    harness.state.setMustChangePassword(true);
+    const agent = request.agent(harness.app);
+    await agent.post('/auth/login').set('Origin', 'http://localhost:5173')
+      .send({ email: 'equipe@example.invalid', password: 'Senha-forte-sintetica-42' });
+    const response = await agent.get('/api/restricted/7');
+    expect(response.status).toBe(403);
+    expect(response.body.code).toBe('PASSWORD_CHANGE_REQUIRED');
   });
 
   it('marca o cookie de sessão Secure em ambiente de produção', async () => {
@@ -343,5 +369,20 @@ describe('rotas HTTP de autenticação', () => {
     expect(allowed.status).toBe(200);
     expect(allowed.body).toEqual({ userId: '42' });
     expect(harness.poolQuery).toHaveBeenCalledWith(expect.stringContaining('perfis_permissoes'), [profile.id, PERMISSIONS.indicatorsReadAssigned]);
+  });
+
+  it('devolve indisponibilidade e registra o SQLSTATE sem detalhes internos para erros de permissão no banco', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const app = express();
+    app.get('/database-error', (_req, _res, next) => next(Object.assign(new Error('private database detail'), { code: '42501' })));
+    app.use(createAuthErrorHandler());
+    try {
+      const response = await request(app).get('/database-error');
+      expect(response.status).toBe(503);
+      expect(JSON.stringify(response.body)).not.toContain('private database detail');
+      expect(log).toHaveBeenCalledWith('Autenticação/autorização indisponível; PostgreSQL SQLSTATE 42501.');
+    } finally {
+      log.mockRestore();
+    }
   });
 });

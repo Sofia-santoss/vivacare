@@ -1029,6 +1029,17 @@ paths:
                 tipoResposta: { type: string, enum: [TEXTO, NOTA, OPCAO, SIM_NAO] }
                 obrigatoria: { type: boolean }
                 ordem: { type: integer, minimum: 1, maximum: 1000 }
+                opcoes:
+                  type: array
+                  maxItems: 100
+                  description: Use 2 a 100 alternativas somente quando tipoResposta for OPCAO.
+                  items: { type: string, minLength: 1, maxLength: 200 }
+                finalidadeNota:
+                  type: [string, 'null']
+                  enum: [SATISFACAO_SETORIAL, null]
+                  description: Obrigatório para NOTA; atualmente aceita satisfação setorial.
+                notaMinima: { type: [integer, 'null'], minimum: 1, maximum: 4 }
+                notaMaxima: { type: [integer, 'null'], minimum: 2, maximum: 5 }
       responses:
         '201': { $ref: '#/components/responses/Registro' }
         '400': { $ref: '#/components/responses/Erro' }
@@ -1065,6 +1076,17 @@ paths:
                 tipoResposta: { type: string, enum: [TEXTO, NOTA, OPCAO, SIM_NAO] }
                 obrigatoria: { type: boolean }
                 ordem: { type: integer, minimum: 1, maximum: 1000 }
+                opcoes:
+                  type: array
+                  maxItems: 100
+                  description: Use 2 a 100 alternativas somente quando tipoResposta for OPCAO.
+                  items: { type: string, minLength: 1, maxLength: 200 }
+                finalidadeNota:
+                  type: [string, 'null']
+                  enum: [SATISFACAO_SETORIAL, null]
+                  description: Obrigatório para NOTA; atualmente aceita satisfação setorial.
+                notaMinima: { type: [integer, 'null'], minimum: 1, maximum: 4 }
+                notaMaxima: { type: [integer, 'null'], minimum: 2, maximum: 5 }
       responses:
         '200': { $ref: '#/components/responses/Registro' }
         '400': { $ref: '#/components/responses/Erro' }
@@ -1304,6 +1326,7 @@ components:
         sectorIds:
           type: array
           items: { type: string }
+        mustChangePassword: { type: boolean }
     PerguntaPesquisa:
       type: object
       properties:

@@ -20,6 +20,7 @@ export type AuthPrincipal = {
   hospitalId: string;
   profile: { id: string; code: string; name: string };
   sectorIds: string[];
+  mustChangePassword?: boolean;
 };
 
 declare global {
@@ -69,6 +70,7 @@ type PrincipalRow = {
   profile_code: string;
   profile_name: string;
   sector_ids: string[] | null;
+  must_change_password: boolean;
 };
 
 export function parseAllowedOrigins(value: string): Set<string> {
@@ -165,6 +167,7 @@ function validCsrfToken(tokenHash: string, secret: string, cookieToken: string |
 async function loadPrincipal(pool: Pool, userId: string): Promise<AuthPrincipal | null> {
   const result = await pool.query<PrincipalRow>(
     `SELECT u.id::text AS user_id, u.nome AS name, u.email, u.hospital_id::text AS hospital_id,
+            u.deve_trocar_senha AS must_change_password,
             p.id::text AS profile_id, p.codigo AS profile_code, p.nome AS profile_name,
             COALESCE(array_agg(s.id::text ORDER BY s.id)
               FILTER (WHERE s.id IS NOT NULL), ARRAY[]::text[]) AS sector_ids
@@ -185,6 +188,7 @@ async function loadPrincipal(pool: Pool, userId: string): Promise<AuthPrincipal 
     hospitalId: row.hospital_id,
     profile: { id: row.profile_id, code: row.profile_code, name: row.profile_name },
     sectorIds: row.sector_ids ?? [],
+    mustChangePassword: row.must_change_password,
   };
 }
 
@@ -246,6 +250,10 @@ export function requirePermission(pool: Pool, permissionCode: string): RequestHa
       res.status(401).json({ error: 'Autenticação necessária.' });
       return;
     }
+    if (req.auth.mustChangePassword) {
+      res.status(403).json({ error: 'Redefina sua senha antes de acessar este recurso.', code: 'PASSWORD_CHANGE_REQUIRED' });
+      return;
+    }
     if (!profileMayUsePermission(req.auth.profile.code, permissionCode)) {
       res.status(403).json({ error: 'Permissão insuficiente.' });
       return;
@@ -277,6 +285,7 @@ export function requirePermissionWithSectorScope(
 ): RequestHandler {
   return async (req, res, next) => {
     if (!req.auth) return res.status(401).json({ error: 'Autenticação necessária.' });
+    if (req.auth.mustChangePassword) return res.status(403).json({ error: 'Redefina sua senha antes de acessar este recurso.', code: 'PASSWORD_CHANGE_REQUIRED' });
     const allowedCodes = [hospitalPermission, assignedSectorPermission]
       .filter((code) => profileMayUsePermission(req.auth!.profile.code, code));
     if (!allowedCodes.length) return res.status(403).json({ error: 'Permissão insuficiente.' });
@@ -304,6 +313,10 @@ export function resolveSectorScope(pool: Pool): RequestHandler {
   return async (req, res, next) => {
     if (!req.auth) {
       res.status(401).json({ error: 'Autenticação necessária.' });
+      return;
+    }
+    if (req.auth.mustChangePassword) {
+      res.status(403).json({ error: 'Redefina sua senha antes de acessar este recurso.', code: 'PASSWORD_CHANGE_REQUIRED' });
       return;
     }
     if (!profileMayUsePermission(req.auth.profile.code, PERMISSIONS.sectorsHospitalScope)) {
@@ -480,7 +493,11 @@ export function createAuthErrorHandler(): express.ErrorRequestHandler {
     const e = error as { code?: string; status?: number; statusCode?: number };
     if (e.status === 400 || e.statusCode === 400) return res.status(400).json({ error: 'Requisição inválida.' });
     if (e.status === 413 || e.statusCode === 413) return res.status(413).json({ error: 'Requisição muito grande.' });
-    if (e.code === '42P01') return res.status(503).json({ error: 'Autorização indisponível.' });
+    if (['42P01', '42501', '42703'].includes(e.code ?? '')) {
+      console.error(`Autenticação/autorização indisponível; PostgreSQL SQLSTATE ${e.code}.`);
+      return res.status(503).json({ error: 'Autenticação ou autorização temporariamente indisponível.' });
+    }
+    console.error(e.code ? `Autenticação: PostgreSQL SQLSTATE ${e.code}.` : 'Autenticação: falha interna inesperada.');
     return res.status(500).json({ error: 'Erro interno de autenticação.' });
   };
 }

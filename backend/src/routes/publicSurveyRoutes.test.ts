@@ -26,6 +26,9 @@ describe('link público de pesquisa por setor', () => {
       answerType: 'NOTA',
       required: true,
       position: 1,
+      options: [],
+      minRating: 1,
+      maxRating: 5,
     }] });
 
     const response = await request(app).get('/api/public/pesquisas/recepcao');
@@ -64,4 +67,16 @@ describe('link público de pesquisa por setor', () => {
     expect(response.body.code).toBe('INVALID_PUBLIC_CODE');
     expect(query).not.toHaveBeenCalled();
   });
+
+  it('não libera uma pesquisa ativa com configuração de nota incompleta', async () => {
+    query.mockResolvedValue({ rows: [{
+      id: '18', publicCode: '2fd921e4-8258-4ce0-a8d0-685d3915dc6c', title: 'Pesquisa', description: null,
+      sectorName: 'Recepção', questionId: '22', questionText: 'Avalie', stage: 'GERAL', answerType: 'NOTA',
+      required: true, position: 1, options: [], minRating: null, maxRating: null,
+    }] });
+    const response = await request(app).get('/api/public/pesquisas/recepcao');
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe('PUBLIC_SURVEY_CONFIGURATION_UNAVAILABLE');
+  });
+
 });

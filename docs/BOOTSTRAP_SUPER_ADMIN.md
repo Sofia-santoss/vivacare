@@ -37,6 +37,6 @@ SUPER_ADMIN_BOOTSTRAP_EMAIL=<e-mail institucional>
 SUPER_ADMIN_BOOTSTRAP_PASSWORD=<senha inicial forte e exclusiva>
 ```
 
-Depois de revisar o alvo, execute o comando uma vez. Não passe senha em argumentos de linha de comando nem registre valores secretos em histórico, logs ou Git. Use uma senha forte e exclusiva escolhida pela própria pessoa responsável; a recuperação/troca de senha ainda não está implementada no aplicativo. Limpe as variáveis temporárias da sessão e solicite ao DBA a remoção/revogação da identidade de bootstrap.
+Depois de revisar o alvo, execute o comando uma vez. Não passe senha em argumentos de linha de comando nem registre valores secretos em histórico, logs ou Git. Use uma senha forte e exclusiva escolhida pela própria pessoa responsável. A redefinição por e-mail está implementada no código, mas só estará disponível depois da proposta 011 e da configuração SMTP/URL no ambiente. Limpe as variáveis temporárias da sessão e solicite ao DBA a remoção/revogação da identidade de bootstrap.
 
 **Este documento e o comando não autorizam execução em produção.** O comando só foi preparado no código; nenhuma conexão, inserção, migration ou alteração de privilégio foi realizada durante sua implementação. A execução depende de autorização operacional explícita e coordenação com o DBA.

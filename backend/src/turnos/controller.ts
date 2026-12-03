@@ -40,6 +40,7 @@ export function createTurnosController(service: TurnosService) {
 export const turnosErrorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof TurnoAdminError) return res.status(error.status).json({ error: error.message, code: error.code });
   const pg = error as { code?: string };
+  console.error(pg.code ? `Turnos: PostgreSQL SQLSTATE ${pg.code}.` : 'Turnos: falha interna inesperada.');
   if (pg.code === '42P01' || pg.code === '42501') return res.status(503).json({ error: 'Módulo de turnos temporariamente indisponível.' });
   return res.status(500).json({ error: 'Falha ao processar turnos.' });
 };

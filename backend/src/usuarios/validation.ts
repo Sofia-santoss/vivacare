@@ -19,11 +19,19 @@ export function normalizarEmail(value: unknown): string {
   return email;
 }
 
-export function validarCriacao(value: unknown): { nome: string; email: string; perfilId: string } {
+export function validarCriacao(value: unknown): { nome: string; email: string; perfilId: string; setorIds: string[] } {
   const body = object(value);
   const nome = typeof body.nome === 'string' ? body.nome.trim().normalize('NFKC') : '';
   if (!nome || nome.length > 150) throw new UsuarioError(400, 'INVALID_NAME', 'Nome inválido.');
-  return { nome, email: normalizarEmail(body.email), perfilId: validarId(body.perfilId) };
+  const setorIdsValue = body.setorIds ?? [];
+  if (!Array.isArray(setorIdsValue) || setorIdsValue.length > 100) {
+    throw new UsuarioError(400, 'INVALID_SECTORS', 'Setores invÃ¡lidos.');
+  }
+  const setorIds = setorIdsValue.map(validarId);
+  if (new Set(setorIds).size !== setorIds.length) {
+    throw new UsuarioError(400, 'INVALID_SECTORS', 'Setores repetidos.');
+  }
+  return { nome, email: normalizarEmail(body.email), perfilId: validarId(body.perfilId), setorIds };
 }
 
 export function validarAtualizacao(value: unknown): { nome?: string; email?: string } {
@@ -42,8 +50,17 @@ export function validarAtualizacao(value: unknown): { nome?: string; email?: str
   return result;
 }
 
-export function validarPerfil(value: unknown): string {
-  return validarId(object(value).perfilId);
+export function validarPerfil(value: unknown): { perfilId: string; setorIds: string[] } {
+  const body = object(value);
+  const setorIdsValue = body.setorIds ?? [];
+  if (!Array.isArray(setorIdsValue) || setorIdsValue.length > 100) {
+    throw new UsuarioError(400, 'INVALID_SECTORS', 'Setores invÃ¡lidos.');
+  }
+  const setorIds = setorIdsValue.map(validarId);
+  if (new Set(setorIds).size !== setorIds.length) {
+    throw new UsuarioError(400, 'INVALID_SECTORS', 'Setores repetidos.');
+  }
+  return { perfilId: validarId(body.perfilId), setorIds };
 }
 
 export function validarAtivo(value: unknown): boolean {

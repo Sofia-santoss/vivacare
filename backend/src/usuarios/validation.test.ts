@@ -9,7 +9,7 @@ describe('validação do módulo de usuários', () => {
 
   it('aceita apenas nome, e-mail e perfil no convite', () => {
     expect(validarCriacao({ nome: '  Ana  ', email: 'ANA@EXAMPLE.COM', perfilId: '2', hospitalId: '999' }))
-      .toEqual({ nome: 'Ana', email: 'ana@example.com', perfilId: '2' });
+      .toEqual({ nome: 'Ana', email: 'ana@example.com', perfilId: '2', setorIds: [] });
   });
 
   it('não permite editar perfil, status ou hospital pela rota de edição', () => {

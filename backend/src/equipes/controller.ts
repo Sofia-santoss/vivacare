@@ -43,6 +43,7 @@ export function createEquipesController(service: EquipesService) {
 export const equipesErrorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   if (error instanceof EquipeError) return res.status(error.status).json({ error: error.message, code: error.code });
   const pg = error as { code?: string };
+  console.error(pg.code ? `Equipes: PostgreSQL SQLSTATE ${pg.code}.` : 'Equipes: falha interna inesperada.');
   if (pg.code === '42P01' || pg.code === '42501') return res.status(503).json({ error: 'Módulo de equipes temporariamente indisponível.' });
   return res.status(500).json({ error: 'Falha ao processar equipes.' });
 };

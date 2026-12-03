@@ -28,6 +28,7 @@ export const submissaoPesquisaErrorHandler: ErrorRequestHandler = (error, _req, 
     return res.status(409).json({ error: 'Não foi possível determinar um turno único para a resposta.', code: 'SHIFT_NOT_RESOLVED' });
   }
   const pg = error as { code?: string };
+  console.error(pg.code ? `Pesquisa pública: PostgreSQL SQLSTATE ${pg.code}.` : 'Pesquisa pública: falha interna inesperada.');
   if (['42P01', '42703', '42501'].includes(pg.code ?? '')) {
     return res.status(503).json({ error: 'Submissão temporariamente indisponível por incompatibilidade de schema.' });
   }

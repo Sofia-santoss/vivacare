@@ -59,6 +59,11 @@ function ManagementLogin({ onBack, onPreview, onAuthenticated }: { onBack: () =>
     setMessage('');
     try {
       const result = await loginStaff(String(fields.get('email') ?? ''), String(fields.get('password') ?? ''));
+      if (result.user.mustChangePassword) {
+        setAuthScreen('forgot');
+        setMessage('Sua conta exige uma nova senha. Solicite a redefinição pelo e-mail cadastrado para continuar.');
+        return;
+      }
       onAuthenticated(result.user);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Não foi possível entrar. Tente novamente.');

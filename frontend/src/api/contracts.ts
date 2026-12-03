@@ -16,6 +16,8 @@ export interface PublicSurveyQuestion {
   required: boolean;
   position: number;
   options: string[];
+  minRating?: number;
+  maxRating?: number;
 }
 
 export interface PublicSurvey {

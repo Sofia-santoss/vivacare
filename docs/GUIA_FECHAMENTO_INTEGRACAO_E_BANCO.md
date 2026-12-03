@@ -29,10 +29,12 @@ Arquivos alterados para esses comportamentos:
 
 ## 3. Pendências de aplicação que ainda precisam de decisão/desenvolvimento
 
-- Salvamento progressivo: hoje frontend/src/components/PublicSurveyFlow.tsx envia as respostas juntas no envio final do NPS. Se a pessoa fechar a página antes desse envio, as respostas ainda não foram persistidas. Para cumprir salvamento a cada pergunta, será preciso definir uma rota de rascunho/submissão parcial, política de expiração e estrutura persistente com a dupla; isso não está incluído nas propostas 009/010. Não guardar respostas em armazenamento local do navegador como substituto, pois o dispositivo pode ser compartilhado.
+Esta seção registra o estado anterior à implementação dos fluxos descritos na seção 6. As pendências de salvamento progressivo, recuperação de senha e preferências locais foram implementadas no código; a ativação real depende das condições anotadas abaixo.
+
+- Salvamento progressivo: implementado por rotas de rascunho; depende da proposta 011 aprovada e aplicada. A retomada após fechar/recarregar continua fora do escopo atual.
 - Filtros no painel: os endpoints atuais retornam grupos por setor/data/turno e aplicam o escopo de acesso do usuário, mas aceitam paginação, não filtros escolhidos pela pessoa gestora. Se o aceite exigir selecionar setor, período e turno na interface, isso pede alteração do contrato/API e do frontend; não exige necessariamente migration.
-- Recuperação de senha: o link e a tela aparecem, mas a ação ainda informa que a recuperação não está disponível. Para concluir, combinar rota de solicitação, token de uso único/expiração e entrega por e-mail; a tabela ou estrutura de tokens precisa ser aprovada com a dupla.
-- Preferências institucionais: a tela Configurações ainda mantém opções localmente. Preferências que precisem persistir entre sessões precisam de contrato/API e armazenamento definidos.
+- Recuperação de senha: rotas e tela implementadas; faltam migration 011, SMTP e URL HTTPS configurados.
+- Preferências: atualização automática e visibilidade da TV Wall persistem localmente no navegador; preferências compartilhadas do hospital ainda exigem contrato/API e armazenamento próprios.
 
 Esses itens devem ser incluídos no plano de aceite se forem requisitos do produto final.
 

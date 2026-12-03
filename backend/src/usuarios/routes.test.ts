@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
 import type { AuthPrincipal } from '../auth/routes.js';
 import { UsuariosRepository } from './repository.js';
+import { FalhaEntregaConvite } from './delivery.js';
 import { createAceitarConviteRouter, createUsuariosRouter } from './routes.js';
 
 const principal: AuthPrincipal = {
@@ -50,8 +51,8 @@ describe('rotas administrativas de usuários', () => {
     const { app, repo, calls } = setup(['users.create.hospital']);
     const response = await request(app).post('/usuarios').send({ nome: 'Pessoa', email: 'P@EXAMPLE.TEST', perfilId: '3', hospitalId: '999' });
     expect(response.status).toBe(202);
-    expect(calls.at(-1)).toEqual(['4', '10', { nome: 'Pessoa', email: 'p@example.test', perfilId: '3' }]);
-    expect(repo.convidar).toHaveBeenCalledWith('4', '10', { nome: 'Pessoa', email: 'p@example.test', perfilId: '3' });
+    expect(calls.at(-1)).toEqual(['4', '10', { nome: 'Pessoa', email: 'p@example.test', perfilId: '3', setorIds: [] }]);
+    expect(repo.convidar).toHaveBeenCalledWith('4', '10', { nome: 'Pessoa', email: 'p@example.test', perfilId: '3', setorIds: [] });
   });
 
   it('usa resposta indistinguível para e-mail já cadastrado e convite não entregue', async () => {
@@ -60,6 +61,14 @@ describe('rotas administrativas de usuários', () => {
     const response = await request(app).post('/usuarios').send({ nome: 'Pessoa', email: 'p@example.test', perfilId: '3' });
     expect(response.status).toBe(202);
     expect(response.body).toEqual({ message: 'Solicitação recebida.' });
+  });
+
+  it('informa indisponibilidade quando o serviço de e-mail não entrega o convite', async () => {
+    const { app, repo } = setup(['users.create.hospital']);
+    vi.mocked(repo.convidar).mockRejectedValueOnce(new FalhaEntregaConvite());
+    const response = await request(app).post('/usuarios').send({ nome: 'Pessoa', email: 'p@example.test', perfilId: '3' });
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe('INVITATION_DELIVERY_FAILED');
   });
 
   it('aceita convite somente por origem autorizada e ativa via token, sem sessão administrativa', async () => {

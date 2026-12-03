@@ -15,6 +15,9 @@ type QuestionInput = {
   required: boolean;
   position: number;
   options: string[];
+  notePurpose: 'SATISFACAO_SETORIAL' | null;
+  noteMinimum: number | null;
+  noteMaximum: number | null;
 };
 
 function positiveId(value: unknown): string | null {
@@ -38,11 +41,16 @@ function questionInput(body: unknown): QuestionInput | null {
   const answerType = typeof input.tipoResposta === 'string' ? input.tipoResposta : '';
   const position = Number(input.ordem);
   const options = Array.isArray(input.opcoes) ? input.opcoes.map((value) => typeof value === 'string' ? value.trim() : '') : [];
+  const notePurpose = input.finalidadeNota === 'SATISFACAO_SETORIAL' ? input.finalidadeNota : null;
+  const noteMinimum = input.notaMinima === undefined || input.notaMinima === null || input.notaMinima === '' ? null : Number(input.notaMinima);
+  const noteMaximum = input.notaMaxima === undefined || input.notaMaxima === null || input.notaMaxima === '' ? null : Number(input.notaMaxima);
   if (!surveyId || !text || text.length > 2000 || !stages.has(stage) || !answerTypes.has(answerType)
       || typeof input.obrigatoria !== 'boolean' || !Number.isInteger(position) || position < 1 || position > 1000
       || (answerType === 'OPCAO' && (options.length < 2 || options.length > 100 || options.some((value) => !value || value.length > 200) || new Set(options).size !== options.length))
-      || (answerType !== 'OPCAO' && options.length > 0)) return null;
-  return { surveyId, text, stage, answerType, required: input.obrigatoria, position, options };
+      || (answerType !== 'OPCAO' && options.length > 0)
+      || (answerType === 'NOTA' && (notePurpose !== 'SATISFACAO_SETORIAL' || !Number.isInteger(noteMinimum) || !Number.isInteger(noteMaximum) || noteMinimum! < 1 || noteMaximum! > 5 || noteMinimum! >= noteMaximum!))
+      || (answerType !== 'NOTA' && (input.finalidadeNota != null || noteMinimum !== null || noteMaximum !== null))) return null;
+  return { surveyId, text, stage, answerType, required: input.obrigatoria, position, options, notePurpose, noteMinimum, noteMaximum };
 }
 
 function surveyInput(body: unknown): { sectorId: string; title: string; description: string | null } | null {
@@ -61,6 +69,7 @@ function sectorScope(req: express.Request): string[] | null {
 
 function internalError(res: express.Response, error: unknown, message: string) {
   const pgError = error as { code?: string };
+  console.error(pgError.code ? `Gestão de pesquisas: PostgreSQL SQLSTATE ${pgError.code}.` : 'Gestão de pesquisas: falha interna inesperada.');
   if (pgError.code === '42P01' || pgError.code === '42703' || pgError.code === '42501') {
     return res.status(503).json({ error: message });
   }
@@ -189,6 +198,7 @@ export function createSurveyManagementRouter(pool: Pool): express.Router {
         pool.query(
           `SELECT q.id::text,q.pesquisa_id::text,p.titulo AS pesquisa_titulo,p.setor_id::text,s.nome AS setor,
                   q.texto,q.etapa,q.tipo_resposta,q.obrigatoria,q.ordem,q.ativa,q.versao,q.pergunta_anterior_id::text,
+                  q.finalidade_nota,q.nota_minima,q.nota_maxima,
                   COALESCE((SELECT json_agg(o.valor ORDER BY o.ordem) FROM public.pergunta_opcoes o WHERE o.pergunta_id=q.id AND o.ativa), '[]'::json) AS opcoes
              ${base} ORDER BY s.nome,p.titulo,q.ordem,q.id LIMIT $4 OFFSET $5`,
           [req.auth.hospitalId, scope, surveyId, paging.pageSize, (paging.page - 1) * paging.pageSize],
@@ -205,22 +215,21 @@ export function createSurveyManagementRouter(pool: Pool): express.Router {
     if (!req.auth) return res.status(401).json({ error: 'Autenticação necessária.' });
     const input = questionInput(req.body);
     if (!input) return res.status(400).json({ error: 'Dados da pergunta inválidos.' });
-    if (input.answerType === 'NOTA') return res.status(409).json({ error: 'Perguntas de nota dependem da migration de escalas e da configuração de finalidade/faixa.' });
     try {
       const result = await pool.query(
         `WITH question AS (
-         INSERT INTO public.perguntas (pesquisa_id,texto,etapa,tipo_resposta,obrigatoria,ordem)
-         SELECT p.id,$2,$3,$4,$5,$6 FROM public.pesquisas p JOIN public.setores s ON s.id=p.setor_id
+         INSERT INTO public.perguntas (pesquisa_id,texto,etapa,tipo_resposta,obrigatoria,ordem,finalidade_nota,nota_minima,nota_maxima)
+         SELECT p.id,$2,$3,$4,$5,$6,$9,$10,$11 FROM public.pesquisas p JOIN public.setores s ON s.id=p.setor_id
           WHERE p.id=$1 AND s.hospital_id=$7
             AND ($8::bigint[] IS NULL OR p.setor_id=ANY($8::bigint[]))
-         RETURNING id::text,pesquisa_id::text,texto,etapa,tipo_resposta,obrigatoria,ordem,ativa,versao,pergunta_anterior_id::text
+         RETURNING id::text,pesquisa_id::text,texto,etapa,tipo_resposta,obrigatoria,ordem,ativa,versao,pergunta_anterior_id::text,finalidade_nota,nota_minima,nota_maxima
         ), inserted_options AS (
           INSERT INTO public.pergunta_opcoes(pergunta_id,valor,ordem)
           SELECT q.id::bigint,o.valor,o.ordem::integer FROM question q
-          CROSS JOIN unnest($9::text[]) WITH ORDINALITY AS o(valor,ordem)
+          CROSS JOIN unnest($12::text[]) WITH ORDINALITY AS o(valor,ordem)
           RETURNING pergunta_id
         ) SELECT q.* FROM question q`,
-        [input.surveyId,input.text,input.stage,input.answerType,input.required,input.position,req.auth.hospitalId,sectorScope(req),input.options],
+        [input.surveyId,input.text,input.stage,input.answerType,input.required,input.position,req.auth.hospitalId,sectorScope(req),input.notePurpose,input.noteMinimum,input.noteMaximum,input.options],
       );
       return result.rowCount ? res.status(201).json({ data: result.rows[0] }) : res.status(404).json({ error: 'Pesquisa não encontrada no escopo autorizado.' });
     } catch (error) { return internalError(res, error, 'Módulo de perguntas temporariamente indisponível.'); }
@@ -238,23 +247,20 @@ export function createSurveyManagementRouter(pool: Pool): express.Router {
         [id,req.auth.hospitalId,sectorScope(req)],
       );
       if (!current.rowCount) return res.status(404).json({ error: 'Pergunta não encontrada no escopo autorizado.' });
-      if (input.answerType === 'NOTA' && current.rows[0]?.tipo_resposta !== 'NOTA') {
-        return res.status(409).json({ error: 'Perguntas de nota dependem da migration de escalas e da configuração de finalidade/faixa.' });
-      }
       if (input.surveyId !== current.rows[0]!.pesquisa_id) return res.status(400).json({ error: 'A pesquisa da pergunta versionada nao pode ser alterada.' });
       const result = await pool.query(
         `WITH old_question AS (
            SELECT q.id,q.pesquisa_id,q.versao,q.finalidade_nota,q.nota_minima,q.nota_maxima FROM public.perguntas q
            JOIN public.pesquisas p ON p.id=q.pesquisa_id JOIN public.setores s ON s.id=p.setor_id
-           WHERE q.id=$7 AND s.hospital_id=$8 AND ($9::bigint[] IS NULL OR p.setor_id=ANY($9::bigint[])) FOR UPDATE OF q
+           WHERE q.id=$7 AND q.ativa=true AND s.hospital_id=$8 AND ($9::bigint[] IS NULL OR p.setor_id=ANY($9::bigint[])) FOR UPDATE OF q
          ), new_question AS (
            INSERT INTO public.perguntas(pesquisa_id,texto,etapa,tipo_resposta,obrigatoria,ordem,ativa,versao,pergunta_anterior_id,finalidade_nota,nota_minima,nota_maxima)
            SELECT previous.pesquisa_id,$2,$3,$4,$5,$6,true,previous.versao+1,previous.id,
-                  CASE WHEN $4='NOTA' THEN previous.finalidade_nota ELSE NULL END,
-                  CASE WHEN $4='NOTA' THEN previous.nota_minima ELSE NULL END,
-                  CASE WHEN $4='NOTA' THEN previous.nota_maxima ELSE NULL END
+                  CASE WHEN $4='NOTA' THEN $11 ELSE NULL END,
+                  CASE WHEN $4='NOTA' THEN $12 ELSE NULL END,
+                  CASE WHEN $4='NOTA' THEN $13 ELSE NULL END
            FROM old_question previous
-           RETURNING id::text,pesquisa_id::text,texto,etapa,tipo_resposta,obrigatoria,ordem,ativa,versao,pergunta_anterior_id::text
+           RETURNING id::text,pesquisa_id::text,texto,etapa,tipo_resposta,obrigatoria,ordem,ativa,versao,pergunta_anterior_id::text,finalidade_nota,nota_minima,nota_maxima
          ), inserted_options AS (
            INSERT INTO public.pergunta_opcoes(pergunta_id,valor,ordem)
            SELECT q.id::bigint,o.valor,o.ordem::integer FROM new_question q
@@ -262,7 +268,7 @@ export function createSurveyManagementRouter(pool: Pool): express.Router {
          ), retired AS (
            UPDATE public.perguntas q SET ativa=false FROM old_question previous,new_question fresh WHERE q.id=previous.id RETURNING q.id
          ) SELECT n.* FROM new_question n`,
-        [input.surveyId,input.text,input.stage,input.answerType,input.required,input.position,id,req.auth.hospitalId,sectorScope(req),input.options],
+        [input.surveyId,input.text,input.stage,input.answerType,input.required,input.position,id,req.auth.hospitalId,sectorScope(req),input.options,input.notePurpose,input.noteMinimum,input.noteMaximum],
       );
       return result.rowCount ? res.json({ data: result.rows[0] }) : res.status(404).json({ error: 'Pergunta ou pesquisa não encontrada no escopo autorizado.' });
     } catch (error) { return internalError(res, error, 'Módulo de perguntas temporariamente indisponível.'); }

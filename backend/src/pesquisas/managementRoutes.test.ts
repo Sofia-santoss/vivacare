@@ -15,6 +15,8 @@ function harness(profile: string, grants: string[], sectorIds: string[] = ['7'])
     }
     if (sql.includes('SELECT EXISTS')) return { rows: [{ allowed: grants.includes(String(values?.[1])) }] };
     if (sql.includes('count(*)::text AS total')) return { rows: [{ total: '1' }] };
+    if (sql.includes('SELECT q.tipo_resposta,q.versao')) return { rows: [{ tipo_resposta: 'NOTA', versao: 1, pesquisa_id: '3' }], rowCount: 1 };
+    if (sql.includes('WITH old_question AS')) return { rows: [{ id: '22', pesquisa_id: '3', versao: 2, tipo_resposta: 'NOTA', nota_minima: 2, nota_maxima: 4 }], rowCount: 1 };
     if (sql.includes('INSERT INTO public.perguntas')) {
       if (values?.[0] === '99') return { rows: [], rowCount: 0 };
       return { rows: [{ id: '21', pesquisa_id: '3', texto: 'Como foi?', etapa: 'GERAL', tipo_resposta: 'TEXTO', obrigatoria: true, ordem: 1, ativa: true }], rowCount: 1 };
@@ -61,16 +63,35 @@ describe('gestão de pesquisas e perguntas', () => {
       pesquisaId: '99', texto: 'Como foi?', etapa: 'GERAL', tipoResposta: 'TEXTO', obrigatoria: true, ordem: 1,
     });
     expect(response.status).toBe(404);
-    expect(h.calls.at(-1)?.values).toEqual(['99', 'Como foi?', 'GERAL', 'TEXTO', true, 1, '10', ['7'], []]);
+    expect(h.calls.at(-1)?.values).toEqual(['99', 'Como foi?', 'GERAL', 'TEXTO', true, 1, '10', ['7'], null, null, null, []]);
   });
 
   it('bloqueia novas perguntas de nota enquanto a migration de escalas não está oficial', async () => {
     const h = harness('ADMIN_SETOR', [PERMISSIONS.questionsCreateAssigned]);
     const response = await request(h.app).post('/perguntas').send({
       pesquisaId: '3', texto: 'Avalie o atendimento', etapa: 'GERAL', tipoResposta: 'NOTA', obrigatoria: true, ordem: 1,
+      finalidadeNota: 'SATISFACAO_SETORIAL', notaMinima: 1, notaMaxima: 5,
     });
-    expect(response.status).toBe(409);
-    expect(h.calls.some(({ sql }) => sql.includes('INSERT INTO public.perguntas'))).toBe(false);
+    expect(response.status).toBe(201);
+    expect(h.calls.at(-1)?.sql).toContain('finalidade_nota,nota_minima,nota_maxima');
+    expect(h.calls.at(-1)?.values).toEqual(['3', 'Avalie o atendimento', 'GERAL', 'NOTA', true, 1, '10', ['7'], 'SATISFACAO_SETORIAL', 1, 5, []]);
+    const invalid = await request(h.app).post('/perguntas').send({
+      pesquisaId: '3', texto: 'Avalie o atendimento', etapa: 'GERAL', tipoResposta: 'NOTA', obrigatoria: true, ordem: 1,
+      finalidadeNota: 'SATISFACAO_SETORIAL', notaMinima: 4, notaMaxima: 2,
+    });
+    expect(invalid.status).toBe(400);
+  });
+
+  it('versiona pergunta ao alterar sua faixa de nota e grava a nova escala configurada', async () => {
+    const h = harness('SUPER_ADMIN', [PERMISSIONS.questionsUpdateHospital]);
+    const response = await request(h.app).patch('/perguntas/21').send({
+      pesquisaId: '3', texto: 'Avalie o atendimento', etapa: 'GERAL', tipoResposta: 'NOTA', obrigatoria: true, ordem: 1,
+      finalidadeNota: 'SATISFACAO_SETORIAL', notaMinima: 2, notaMaxima: 4,
+    });
+    expect(response.status).toBe(200);
+    const versioned = h.calls.find(({ sql }) => sql.includes('WITH old_question AS'));
+    expect(versioned?.sql).toContain('previous.versao+1');
+    expect(versioned?.values?.slice(-3)).toEqual(['SATISFACAO_SETORIAL', 2, 4]);
   });
 
   it('cria pesquisa inativa e recusa payload inválido', async () => {

@@ -15,6 +15,8 @@ interface PesquisaPublicaRow {
   required: boolean | null;
   position: number | null;
   options: string[] | null;
+  minRating: number | null;
+  maxRating: number | null;
 }
 export const publicSurveyRouter = Router();
 
@@ -40,6 +42,8 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
           q.tipo_resposta AS "answerType",
           q.obrigatoria AS "required",
           q.ordem AS "position"
+          ,q.nota_minima AS "minRating"
+          ,q.nota_maxima AS "maxRating"
           ,COALESCE((SELECT json_agg(o.valor ORDER BY o.ordem) FROM public.pergunta_opcoes o WHERE o.pergunta_id=q.id AND o.ativa), '[]'::json) AS "options"
         FROM public.pesquisas p
         JOIN public.setores s
@@ -66,6 +70,16 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
     }
 
     const pesquisa = resultado.rows[0]!;
+    const questionRows = resultado.rows.filter((linha) => linha.questionId !== null);
+    const incompleteConfiguration = questionRows.some((linha) =>
+      (linha.answerType === 'NOTA' && (linha.minRating === null || linha.maxRating === null))
+      || (linha.answerType === 'OPCAO' && (linha.options?.length ?? 0) < 2));
+    if (incompleteConfiguration) {
+      return res.status(503).json({
+        code: 'PUBLIC_SURVEY_CONFIGURATION_UNAVAILABLE',
+        message: 'A configuração da pesquisa precisa ser concluída antes de receber respostas.',
+      });
+    }
     const questions = resultado.rows
       .filter((linha) => linha.questionId !== null)
       .map((linha) => ({
@@ -76,6 +90,8 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
         required: linha.required!,
         position: linha.position!,
         options: linha.options ?? [],
+        minRating: linha.minRating ?? undefined,
+        maxRating: linha.maxRating ?? undefined,
       }));
 
     return res.status(200).json({
@@ -94,17 +110,16 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
       table?: string;
       column?: string;
       constraint?: string;
-      routine?: string;
     };
 
+    const diagnosticMessage = ['42501', '42P01', '42703'].includes(pgError.code ?? '') ? pgError.message : undefined;
     console.error('[VivaCare][pesquisa-publica] Erro PostgreSQL:', {
       code: pgError.code,
-      message: pgError.message,
+      message: diagnosticMessage,
       schema: pgError.schema,
       table: pgError.table,
       column: pgError.column,
       constraint: pgError.constraint,
-      routine: pgError.routine,
     });
     return res.status(503).json({
       code: 'PUBLIC_SURVEY_UNAVAILABLE',

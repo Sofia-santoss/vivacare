@@ -7,7 +7,7 @@ export type Convite = { email: string; nome: string; url: string; expiresAt: Dat
 export type EntregarConvite = (convite: Convite) => Promise<void>;
 export type PerfilDisponivel = { id: string; codigo: string; nome: string };
 
-type UsuarioRow = { id: string; nome: string; email: string; ativo: boolean; criado_em: Date; perfil_id: string; perfil_codigo: string; perfil_nome: string; senha_hash: string };
+type UsuarioRow = { id: string; nome: string; email: string; ativo: boolean; criado_em: Date; perfil_id: string; perfil_codigo: string; perfil_nome: string; senha_hash: string; setor_ids?: string[] };
 
 function mapear(row: UsuarioRow): Usuario {
   return {
@@ -15,6 +15,7 @@ function mapear(row: UsuarioRow): Usuario {
     perfil: { id: row.perfil_id, codigo: row.perfil_codigo, nome: row.perfil_nome },
     ativo: row.ativo,
     convite: row.senha_hash.startsWith('invite$') ? 'pendente' : row.ativo ? 'aceito' : 'nao_aplicavel',
+    setorIds: row.setor_ids ?? [],
     criadoEm: row.criado_em,
   };
 }
@@ -35,6 +36,43 @@ async function transacao<T>(pool: Pool, action: (client: PoolClient) => Promise<
   } finally { client.release(); }
 }
 
+async function validarEscopoPerfil(client: PoolClient, hospitalId: string, profileId: string, sectorIds: string[]): Promise<string | null> {
+  const profile = await client.query<{ codigo: string }>(
+    `SELECT codigo FROM public.perfis WHERE id=$1`, [profileId],
+  );
+  const code = profile.rows[0]?.codigo;
+  if (!code) return null;
+  if (code === 'SUPER_ADMIN') {
+    throw new UsuarioError(409, 'SUPER_ADMIN_PROTECTED', 'Não é permitido atribuir o perfil Super Admin por esta operação.');
+  }
+  if (code === 'ADMIN_SETOR' && sectorIds.length === 0) {
+    throw new UsuarioError(400, 'SECTORS_REQUIRED', 'Selecione ao menos um setor para o perfil Gestor de Setor.');
+  }
+  if (code !== 'ADMIN_SETOR' && sectorIds.length > 0) {
+    throw new UsuarioError(400, 'SECTORS_NOT_ALLOWED', 'Somente o perfil Gestor de Setor recebe setores associados.');
+  }
+  if (sectorIds.length) {
+    const sectors = await client.query<{ total: string }>(
+      `SELECT count(*)::text AS total FROM public.setores
+        WHERE hospital_id=$1 AND ativo=true AND id=ANY($2::bigint[])`, [hospitalId, sectorIds],
+    );
+    if (Number(sectors.rows[0]?.total ?? 0) !== sectorIds.length) {
+      throw new UsuarioError(400, 'INVALID_SECTORS', 'Um ou mais setores não pertencem ao hospital ou estão inativos.');
+    }
+  }
+  return code;
+}
+
+async function substituirSetoresUsuario(client: PoolClient, userId: string, sectorIds: string[]): Promise<void> {
+  await client.query('DELETE FROM public.usuario_setores WHERE usuario_id=$1', [userId]);
+  if (sectorIds.length) {
+    await client.query(
+      `INSERT INTO public.usuario_setores (usuario_id,setor_id)
+       SELECT $1,s.id FROM public.setores s WHERE s.id=ANY($2::bigint[])`, [userId, sectorIds],
+    );
+  }
+}
+
 export class UsuariosRepository {
   constructor(private readonly pool: Pool, private readonly conviteUrlBase: string, private readonly entregarConvite: EntregarConvite) {}
 
@@ -52,31 +90,38 @@ export class UsuariosRepository {
     const filter = `u.hospital_id = $1 AND ($2::text IS NULL OR u.nome ILIKE '%' || $2 || '%' OR u.email ILIKE '%' || $2 || '%')`;
     const count = await this.pool.query<{ total: string }>(`SELECT count(*)::text AS total FROM public.usuarios u WHERE ${filter}`, values);
     const rows = await this.pool.query<UsuarioRow>(
-      `SELECT ${projection} FROM public.usuarios u JOIN public.perfis p ON p.id=u.perfil_id
-        WHERE ${filter} ORDER BY u.nome, u.id LIMIT $3 OFFSET $4`, [...values, pageSize, offset],
+      `SELECT ${projection},
+              COALESCE(array_agg(us.setor_id::text ORDER BY us.setor_id) FILTER (WHERE us.setor_id IS NOT NULL), ARRAY[]::text[]) AS setor_ids
+         FROM public.usuarios u JOIN public.perfis p ON p.id=u.perfil_id
+         LEFT JOIN public.usuario_setores us ON us.usuario_id=u.id
+        WHERE ${filter} GROUP BY u.id,p.id ORDER BY u.nome, u.id LIMIT $3 OFFSET $4`, [...values, pageSize, offset],
     );
     return { data: rows.rows.map(mapear), total: Number(count.rows[0]?.total ?? 0) };
   }
 
   async buscar(hospitalId: string, userId: string): Promise<Usuario | null> {
     const result = await this.pool.query<UsuarioRow>(
-      `SELECT ${projection} FROM public.usuarios u JOIN public.perfis p ON p.id=u.perfil_id
-        WHERE u.id=$1 AND u.hospital_id=$2`, [userId, hospitalId],
+      `SELECT ${projection},
+              COALESCE(array_agg(us.setor_id::text ORDER BY us.setor_id) FILTER (WHERE us.setor_id IS NOT NULL), ARRAY[]::text[]) AS setor_ids
+         FROM public.usuarios u JOIN public.perfis p ON p.id=u.perfil_id
+         LEFT JOIN public.usuario_setores us ON us.usuario_id=u.id
+        WHERE u.id=$1 AND u.hospital_id=$2 GROUP BY u.id,p.id`, [userId, hospitalId],
     );
     return result.rows[0] ? mapear(result.rows[0]) : null;
   }
 
   async convidar(hospitalId: string, actorId: string, input: CriarUsuario): Promise<boolean> {
     const token = createInviteToken();
-    let deliveryAttempted = false;
-    try {
-      return await transacao(this.pool, async (client) => {
+    const convite = await transacao(this.pool, async (client) => {
+      const setorIds = input.setorIds ?? [];
+      const profileCode = await validarEscopoPerfil(client, hospitalId, input.perfilId, setorIds);
+      if (!profileCode) return null;
       const resent = await client.query<{ id: string }>(
-        `UPDATE public.usuarios AS u SET nome=$3, senha_hash=$4, atualizado_em=CURRENT_TIMESTAMP
+        `UPDATE public.usuarios AS u SET perfil_id=$6, nome=$3, senha_hash=$4, atualizado_em=CURRENT_TIMESTAMP
            FROM public.usuarios ator, public.perfis p
           WHERE u.hospital_id=$1 AND lower(u.email)=$5 AND u.ativo=false AND u.senha_hash LIKE 'invite$%'
             AND ator.id=$2 AND ator.hospital_id=$1 AND ator.ativo=true
-            AND p.id=u.perfil_id AND p.id=$6 AND p.codigo <> 'SUPER_ADMIN'
+            AND p.id=$6 AND p.codigo <> 'SUPER_ADMIN'
          RETURNING u.id::text`,
         [hospitalId, actorId, input.nome, token.marker, input.email, input.perfilId],
       );
@@ -93,7 +138,8 @@ export class UsuariosRepository {
         );
         userId = inserted.rows[0]?.id;
       }
-      if (!userId) return false;
+      if (!userId) return null;
+      await substituirSetoresUsuario(client, userId, setorIds);
       const queryUser = await client.query<UsuarioRow>(
         `SELECT ${projection} FROM public.usuarios u JOIN public.perfis p ON p.id=u.perfil_id
           WHERE u.id=$1 AND u.hospital_id=$2`, [userId, hospitalId],
@@ -108,16 +154,14 @@ export class UsuariosRepository {
       const url = new URL(this.conviteUrlBase);
       // Keep the credential in the fragment so it is not sent in HTTP requests or Referer headers.
       url.hash = new URLSearchParams({ token: token.rawToken }).toString();
-      deliveryAttempted = true;
-      await this.entregarConvite({ email: input.email, nome: input.nome, url: url.toString(), expiresAt: token.expiresAt });
-      return true;
-      });
-    } catch (error) {
-      // A provider may have accepted the message even if PostgreSQL later fails to commit.
-      // Keep the external token out of error objects/logs and return a generic response upstream.
-      if (deliveryAttempted) throw new FalhaEntregaConvite();
-      throw error;
-    }
+      return { email: input.email, nome: input.nome, url: url.toString(), expiresAt: token.expiresAt };
+    });
+    if (!convite) return false;
+    // Email is an external side effect: send only after the pending account and audit record commit.
+    // If delivery fails, a retry rotates this pending token and attempts delivery again.
+    try { await this.entregarConvite(convite); }
+    catch { throw new FalhaEntregaConvite(); }
+    return true;
   }
 
   async atualizar(hospitalId: string, actorId: string, userId: string, input: AtualizarUsuario): Promise<Usuario | null> {
@@ -141,31 +185,40 @@ export class UsuariosRepository {
     });
   }
 
-  async alterarPerfil(hospitalId: string, actorId: string, userId: string, profileId: string): Promise<Usuario | null> {
+  async alterarPerfil(hospitalId: string, actorId: string, userId: string, profileId: string, sectorIds: string[] = []): Promise<Usuario | null> {
     return transacao(this.pool, async (client) => {
-      const target = await client.query<{ profile_code: string }>(
-        `SELECT p.codigo AS profile_code FROM public.usuarios u JOIN public.perfis p ON p.id=u.perfil_id
+      const profileCode = await validarEscopoPerfil(client, hospitalId, profileId, sectorIds);
+      if (!profileCode) return null;
+      const target = await client.query<{ profile_code: string; profile_id: string }>(
+        `SELECT p.codigo AS profile_code,p.id::text AS profile_id FROM public.usuarios u JOIN public.perfis p ON p.id=u.perfil_id
           WHERE u.id=$1 AND u.hospital_id=$2 FOR UPDATE OF u`, [userId, hospitalId],
       );
       if (!target.rows[0]) return null;
       if (target.rows[0].profile_code === 'SUPER_ADMIN') {
         throw new UsuarioError(409, 'SUPER_ADMIN_PROTECTED', 'Não é permitido alterar o perfil de uma conta Super Admin.');
       }
+      const profileChanged = target.rows[0].profile_id !== profileId;
       const updated = await client.query<UsuarioRow>(
+        profileChanged ?
         `UPDATE public.usuarios u SET perfil_id=p.id, atualizado_em=CURRENT_TIMESTAMP
            FROM public.perfis p
           WHERE u.id=$1 AND u.hospital_id=$2 AND p.id=$3 AND p.codigo <> 'SUPER_ADMIN'
             AND EXISTS (SELECT 1 FROM public.usuarios a WHERE a.id=$4 AND a.hospital_id=$2 AND a.ativo=true)
           RETURNING u.id::text,u.nome,u.email,u.ativo,u.criado_em,p.id::text AS perfil_id,
-                    p.codigo AS perfil_codigo,p.nome AS perfil_nome,u.senha_hash`, [userId,hospitalId,profileId,actorId],
+                    p.codigo AS perfil_codigo,p.nome AS perfil_nome,u.senha_hash` :
+        `SELECT ${projection} FROM public.usuarios u JOIN public.perfis p ON p.id=u.perfil_id
+          WHERE u.id=$1 AND u.hospital_id=$2 AND EXISTS (SELECT 1 FROM public.usuarios a WHERE a.id=$3 AND a.hospital_id=$2 AND a.ativo=true)`,
+        profileChanged ? [userId,hospitalId,profileId,actorId] : [userId,hospitalId,actorId],
       );
       if (!updated.rows[0]) return null;
-      await client.query('UPDATE public.sessoes SET revogada_em=CURRENT_TIMESTAMP WHERE usuario_id=$1 AND revogada_em IS NULL', [userId]);
+      await substituirSetoresUsuario(client, userId, sectorIds);
+      if (profileChanged) await client.query('UPDATE public.sessoes SET revogada_em=CURRENT_TIMESTAMP WHERE usuario_id=$1 AND revogada_em IS NULL', [userId]);
       await client.query(
         `INSERT INTO public.eventos_auditoria (ator_usuario_id,hospital_id,acao,entidade,entidade_id,detalhes)
-         VALUES ($1,$2,'usuario.perfil_alterado','usuario',$3,'{"campos":["perfil_id"]}'::jsonb)`, [actorId,hospitalId,userId],
+         VALUES ($1,$2,$3,'usuario',$4,jsonb_build_object('perfil_alterado',$5::boolean,'setores_atualizados',true))`,
+        [actorId,hospitalId,profileChanged ? 'usuario.perfil_alterado' : 'usuario.setores_alterados',userId,profileChanged],
       );
-      return mapear(updated.rows[0]);
+      return { ...mapear(updated.rows[0]), setorIds: sectorIds };
     });
   }
 

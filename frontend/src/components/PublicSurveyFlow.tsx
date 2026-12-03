@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createPublicSurveyDraft, getPublicSurvey, savePublicSurveyDraftAnswer, submitOmbudsmanRequest, submitPublicSurvey } from '../api/client';
 import type { ManifestationType, PublicAnswerValue, PublicSurvey, PublicSurveyQuestion } from '../api/contracts';
-import { formatBrazilPhone, shouldOfferOmbudsmanForNps, validateContactRequest, validateNps, validateRating } from '../domain/validation.js';
+import { formatBrazilPhone, shouldOfferOmbudsmanForNps, validateContactRequest, validateNps } from '../domain/validation.js';
 import { Button } from './Button';
 
 type Screen = 'access' | 'welcome' | 'questions' | 'nps' | 'thanks' | 'care' | 'contact' | 'done';
@@ -57,7 +57,13 @@ function validateAnswer(question: PublicSurveyQuestion, value: PublicAnswerValue
   if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
     return question.required ? 'Responda esta pergunta para continuar.' : null;
   }
-  if (question.answerType === 'NOTA') return validateRating(value)?.message ?? null;
+  if (question.answerType === 'NOTA') {
+    const minimum = question.minRating ?? 1;
+    const maximum = question.maxRating ?? 5;
+    if (!Number.isInteger(value) || Number(value) < minimum || Number(value) > maximum) {
+      return `Escolha uma nota de ${minimum} a ${maximum} para continuar.`;
+    }
+  }
   if (question.answerType === 'TEXTO' && (typeof value !== 'string' || value.length > 4000)) {
     return 'A resposta deve ter até 4.000 caracteres.';
   }
@@ -99,6 +105,11 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
 
   const go = (next: Screen) => { setError(''); setScreen(next); };
   const currentQuestion = survey?.questions[questionIndex];
+  const ratingMinimum = currentQuestion?.minRating ?? 1;
+  const ratingMaximum = currentQuestion?.maxRating ?? 5;
+  const ratingValues = currentQuestion?.answerType === 'NOTA'
+    ? Array.from({ length: ratingMaximum - ratingMinimum + 1 }, (_, index) => ratingMinimum + index)
+    : [];
   const completedSteps = screen === 'questions' ? questionIndex + 1 : screen === 'nps' ? (survey?.questions.length ?? 0) + 1 : screen === 'thanks' || screen === 'care' ? (survey?.questions.length ?? 0) + 2 : screen === 'contact' || screen === 'done' ? (survey?.questions.length ?? 0) + 3 : 0;
   const totalSteps = (survey?.questions.length ?? 0) + 3;
   const progress = totalSteps && completedSteps ? Math.round((completedSteps / totalSteps) * 100) : 0;
@@ -310,8 +321,8 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
         <BackButton onClick={goBack} /><div className="eyebrow">{stageLabels[currentQuestion.stage] ?? currentQuestion.stage.replaceAll('_', ' ')}</div><h1>{currentQuestion.text}</h1>
         {currentQuestion.answerType === 'NOTA' && <>
           <p className="helper">Toque na nota que melhor representa sua experiência.</p>
-          <div className="rating-grid" role="group" aria-label="Avaliação de 1 a 5">
-            {ratingLabels.map((label, index) => <button key={label} className={'rating-option ' + (questionValue === index + 1 ? 'selected' : '')} onClick={() => setAnswer(currentQuestion.id, index + 1)} aria-label={`Nota ${index + 1}: ${label}`} aria-pressed={questionValue === index + 1}><RatingFace index={index} /><span>{index + 1}</span><small>{label}</small></button>)}
+          <div className="rating-grid" role="group" aria-label={`Avaliação de ${ratingMinimum} a ${ratingMaximum}`}>
+            {ratingValues.map((rating) => <button key={rating} className={'rating-option ' + (questionValue === rating ? 'selected' : '')} onClick={() => setAnswer(currentQuestion.id, rating)} aria-label={`Nota ${rating}: ${ratingLabels[rating - 1] ?? 'avaliação'}`} aria-pressed={questionValue === rating}><RatingFace index={Math.round(((rating - ratingMinimum) / Math.max(1, ratingMaximum - ratingMinimum)) * 4)} /><span>{rating}</span><small>{ratingLabels[rating - 1] ?? 'Nota'}</small></button>)}
           </div>
         </>}
         {currentQuestion.answerType === 'TEXTO' && <>
