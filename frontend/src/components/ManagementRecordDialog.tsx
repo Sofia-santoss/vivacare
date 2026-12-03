@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createManagementRecord, getManagementProfiles, getManagementRecords, getQuestionSurveyOptions, updateManagementRecord, updateManagementUserProfile } from '../api/client';
@@ -16,11 +17,12 @@ const singularBySection: Record<ManagementSection, string> = {
 };
 
 type Option = { id: string; nome: string };
+type TeamOption = Option & { setorId: string };
 type Props = { section: ManagementSection; onClose: () => void; onCreated: () => void; record?: Record<string, unknown> };
 
 export function ManagementRecordDialog({ section, onClose, onCreated, record }: Props) {
   const [sectors, setSectors] = useState<Option[]>([]);
-  const [teams, setTeams] = useState<Option[]>([]);
+  const [teams, setTeams] = useState<TeamOption[]>([]);
   const [shifts, setShifts] = useState<Option[]>([]);
   const [profiles, setProfiles] = useState<ManagementProfile[]>([]);
   const [surveys, setSurveys] = useState<Option[]>([]);
@@ -28,6 +30,13 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [questionType, setQuestionType] = useState(String(record?.tipo_resposta ?? 'TEXTO'));
+
+  const [selectedSectorId, setSelectedSectorId] = useState(
+    String(record?.setorId ?? record?.setor_id ?? ''),
+  );
+  const [selectedTeamId, setSelectedTeamId] = useState(
+    String(record?.equipeId ?? record?.equipe_id ?? ''),
+  );
 
   useEffect(() => {
     let active = true;
@@ -47,7 +56,15 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
         ]);
         if (!active) return;
         setSectors((sectorResult?.data ?? []).filter((item) => item.ativo !== false).map((item) => ({ id: String(item.id), nome: String(item.nome) })));
-        setTeams((teamResult?.data ?? []).filter((item) => item.ativa !== false).map((item) => ({ id: String(item.id), nome: String(item.nome) })));
+        setTeams(
+          (teamResult?.data ?? [])
+            .filter((item) => item.ativa !== false)
+            .map((item) => ({
+              id: String(item.id),
+              nome: String(item.nome),
+              setorId: String(item.setorId ?? item.setor_id ?? ''),
+            })),
+        );
         setShifts((shiftResult?.data ?? []).filter((item) => item.ativo !== false).map((item) => ({ id: String(item.id), nome: String(item.nome) })));
         setProfiles(profileResult ?? []);
         setSurveys((surveyResult ?? []).map((item) => ({ id: item.id, nome: item.nome })));
@@ -61,10 +78,23 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
     return () => { active = false; };
   }, [section]);
 
+  const filteredTeams = teams.filter(
+    (team) => team.setorId === selectedSectorId,
+  );
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     const text = (key: string) => String(values.get(key) ?? '').trim();
+
+    if (section === 'Escalas') {
+      const team = teams.find((item) => item.id === text('equipeId'));
+      if (!team || team.setorId !== text('setorId')) {
+        setError('Selecione uma equipe pertencente ao setor escolhido.');
+        return;
+      }
+    }
+
     let payload: Record<string, unknown>;
     if (section === 'Setores') payload = { nome: text('nome'), descricao: text('descricao') || null };
     else if (section === 'Equipes') payload = { setorId: text('setorId'), nome: text('nome'), descricao: text('descricao') || null };
@@ -119,7 +149,37 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
           <label className="field-label">Horário de fim<input name="horaFim" type="time" required defaultValue={String(record?.horaFim ?? '')} /></label>
         </>}
         {section === 'Escalas' && <>
-          {selectField('Setor', 'setorId', sectors, record?.setorId)}{selectField('Equipe', 'equipeId', teams, record?.equipeId)}{selectField('Turno', 'turnoId', shifts, record?.turnoId)}
+          <label className="field-label">Setor
+            <select
+              name="setorId"
+              required
+              value={selectedSectorId}
+              onChange={(event) => {
+                setSelectedSectorId(event.target.value);
+                setSelectedTeamId('');
+              }}
+            >
+              <option value="" disabled>Selecione</option>
+              {sectors.map((sector) => (
+                <option key={sector.id} value={sector.id}>{sector.nome}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field-label">Equipe
+            <select
+              name="equipeId"
+              required
+              value={selectedTeamId}
+              onChange={(event) => setSelectedTeamId(event.target.value)}
+              disabled={!selectedSectorId || filteredTeams.length === 0}
+            >
+              <option value="" disabled>Selecione</option>
+              {filteredTeams.map((team) => (
+                <option key={team.id} value={team.id}>{team.nome}</option>
+              ))}
+            </select>
+          </label>
+          {selectField('Turno', 'turnoId', shifts, record?.turnoId)}
           <label className="field-label">Data<input name="data" type="date" required defaultValue={String(record?.data ?? '').slice(0, 10)} /></label>
           <label className="field-label">Observações<textarea name="observacoes" rows={3} maxLength={4000} defaultValue={String(record?.observacoes ?? '')} /></label>
         </>}
