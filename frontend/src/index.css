@@ -515,6 +515,7 @@ textarea { min-height: 100px; resize: vertical; }
 .management-pagination button:disabled { cursor: default; opacity: .45; }
 .pagination-status { min-width: 110px; color: #667085; font-size: 13px; text-align: center; }
 .indicator-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid #eaecf0; border-radius: 10px; background: #fff; color: #667085; font-size: 13px; }
+.draft-storage-notice { margin: 10px 0; padding: 10px 12px; border: 1px solid #e7c988; border-radius: 9px; background: #fff8e8; color: #684b12; font-size: 12px; line-height: 1.45; }
 @media (max-width: 620px) {
   .management-pagination { justify-content: space-between; }
   .pagination-status { min-width: 0; }

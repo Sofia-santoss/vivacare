@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { createPublicSurveyDraft, getPublicSurvey, savePublicSurveyDraftAnswer, submitOmbudsmanRequest, submitPublicSurvey } from '../api/client';
+import { ApiClientError, createPublicSurveyDraft, getPublicSurvey, savePublicSurveyDraftAnswer, submitOmbudsmanRequest, submitPublicSurvey } from '../api/client';
 import type { ManifestationType, PublicAnswerValue, PublicSurvey, PublicSurveyQuestion } from '../api/contracts';
 import { formatBrazilPhone, shouldOfferOmbudsmanForNps, validateContactRequest, validateNps } from '../domain/validation.js';
 import { Button } from './Button';
@@ -30,6 +30,12 @@ const screenLabels: Record<Screen, string> = {
   nps: 'Recomendação do hospital', thanks: 'Pesquisa enviada', care: 'Contato com a Ouvidoria',
   contact: 'Dados de contato para a Ouvidoria', done: 'Confirmação da pesquisa',
 };
+
+function isDraftSchemaUnavailable(error: unknown): boolean {
+  return error instanceof ApiClientError
+    && error.status === 503
+    && error.message === 'Submissão temporariamente indisponível por incompatibilidade de schema.';
+}
 
 function RatingFace({ index }: { index: number }) {
   const mouths = [
@@ -92,6 +98,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
   const [statement, setStatement] = useState('');
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState('');
+  const [draftUnavailable, setDraftUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [contactProtocol, setContactProtocol] = useState('');
   const [contactSubmitted, setContactSubmitted] = useState(false);
@@ -143,6 +150,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
     setContactProtocol('');
     setContactSubmitted(false);
     setWantsContact(null);
+    setDraftUnavailable(false);
     surveyKey.current = null;
     contactKey.current = null;
     go('welcome');
@@ -166,6 +174,12 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
       draftToken.current = await createPublicSurveyDraft(survey.publicCode);
       go(survey.questions.length ? 'questions' : 'nps');
     } catch (requestError) {
+      if (isDraftSchemaUnavailable(requestError)) {
+        draftToken.current = null;
+        setDraftUnavailable(true);
+        go(survey.questions.length ? 'questions' : 'nps');
+        return;
+      }
       setError(requestError instanceof Error ? requestError.message : 'Não foi possível iniciar a pesquisa.');
     } finally { setBusy(false); }
   };
@@ -177,16 +191,25 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
     if (validation) { setError(validation); return; }
     if (!previewMode) {
       const token = draftToken.current;
-      if (!token || !survey) { setError('Não foi possível iniciar o salvamento seguro. Recomece a pesquisa.'); return; }
-      setBusy(true); setError('');
-      try {
-        const persistedValue = typeof value === 'string' && !value.trim() ? null : value ?? null;
-        await savePublicSurveyDraftAnswer(survey.publicCode, token, currentQuestion.id, persistedValue);
+      if (!token && !draftUnavailable) { setError('Não foi possível iniciar o salvamento seguro. Recomece a pesquisa.'); return; }
+      if (token) {
+        if (!survey) { setError('A pesquisa não está disponível.'); return; }
+        setBusy(true); setError('');
+        try {
+          const persistedValue = typeof value === 'string' && !value.trim() ? null : value ?? null;
+          await savePublicSurveyDraftAnswer(survey.publicCode, token, currentQuestion.id, persistedValue);
+        }
+        catch (requestError) {
+          if (isDraftSchemaUnavailable(requestError)) {
+            draftToken.current = null;
+            setDraftUnavailable(true);
+            advanceQuestion();
+            return;
+          }
+          setError(requestError instanceof Error ? requestError.message : 'Não foi possível salvar esta resposta. Tente novamente.');
+          return;
+        } finally { setBusy(false); }
       }
-      catch (requestError) {
-        setError(requestError instanceof Error ? requestError.message : 'Não foi possível salvar esta resposta. Tente novamente.');
-        return;
-      } finally { setBusy(false); }
     }
     advanceQuestion();
   };
@@ -195,13 +218,21 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
     if (!currentQuestion || currentQuestion.required) return;
     if (!previewMode) {
       const token = draftToken.current;
-      if (!token || !survey) { setError('Não foi possível iniciar o salvamento seguro. Recomece a pesquisa.'); return; }
-      setBusy(true); setError('');
-      try { await savePublicSurveyDraftAnswer(survey.publicCode, token, currentQuestion.id, null); }
-      catch (requestError) {
-        setError(requestError instanceof Error ? requestError.message : 'Não foi possível salvar esta alteração. Tente novamente.');
-        return;
-      } finally { setBusy(false); }
+      if (!token && !draftUnavailable) { setError('Não foi possível iniciar o salvamento seguro. Recomece a pesquisa.'); return; }
+      if (token) {
+        if (!survey) { setError('A pesquisa não está disponível.'); return; }
+        setBusy(true); setError('');
+        try { await savePublicSurveyDraftAnswer(survey.publicCode, token, currentQuestion.id, null); }
+        catch (requestError) {
+          if (isDraftSchemaUnavailable(requestError)) {
+            draftToken.current = null;
+            setDraftUnavailable(true);
+          } else {
+            setError(requestError instanceof Error ? requestError.message : 'Não foi possível salvar esta alteração. Tente novamente.');
+            return;
+          }
+        } finally { setBusy(false); }
+      }
     }
     setAnswers((previous) => { const next = { ...previous }; delete next[currentQuestion.id]; return next; });
     advanceQuestion();
@@ -280,6 +311,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
 
   const reset = () => {
     setSurvey(null); draftToken.current = null; setQuestionIndex(0); setAnswers({}); setNps(null);
+    setDraftUnavailable(false);
     setManifestationType('RECLAMACAO'); setName(''); setPhone(''); setStatement(''); setConsent(false);
     setContactProtocol(''); setContactSubmitted(false); setWantsContact(null);
     surveyKey.current = null; contactKey.current = null; go('access');
@@ -294,6 +326,7 @@ export function PublicSurveyFlow({ onStaffLogin }: { onStaffLogin: () => void })
         <div className="progress-meta"><span>Progresso</span><span>{progress}%</span></div>
         <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
       </div>}
+      {draftUnavailable && !['thanks', 'done'].includes(screen) && <p className="draft-storage-notice" role="status">O salvamento automático está indisponível. Suas respostas ficarão nesta página até o envio; não feche nem atualize a tela.</p>}
       {screen === 'access' && <div className="screen access-screen" ref={screenRef} tabIndex={-1} role="region" aria-label={screenLabels[screen]}>
         <div className="welcome-art" aria-hidden="true"><span>✚</span></div>
         <div className="eyebrow">SUA OPINIÃO É IMPORTANTE</div><h1>Queremos saber como foi sua experiência.</h1>
