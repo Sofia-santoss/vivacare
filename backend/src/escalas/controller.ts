@@ -3,7 +3,11 @@ import { EscalaError } from './types.js';
 import { EscalasService } from './service.js';
 import { validarAtualizacao, validarCriacao, validarFiltros, validarId, validarProfissionais } from './validacao.js';
 export function createEscalasController(service:EscalasService){
- const sectorIdsFor=(req:import('express').Request)=>req.sectorScope==='assigned'?req.auth?.sectorIds??[]:null;
+ const sectorIdsFor=(req:import('express').Request)=>{
+  const ids=req.sectorScope==='assigned'?req.auth?.sectorIds??[]:null;
+  console.info('[ESCALAS_SCOPE]',JSON.stringify({scope:req.sectorScope??'undefined',sectorIdsType:ids===null?'null':'array',sectorIdsCount:ids?.length??null,profile:req.auth?.profile.code}));
+  return ids;
+ };
  const h:Record<string,RequestHandler>={
   listar:async(req,res,next)=>{try{const f=validarFiltros(req.query as Record<string,unknown>);const page=Number(req.query.page??1),size=Number(req.query.pageSize??20);if(!Number.isInteger(page)||page<1||!Number.isInteger(size)||size<1||size>100)throw new EscalaError(400,'INVALID_INPUT','Paginação inválida.');const r=await service.listar(req.auth!.hospitalId,f,page,size,sectorIdsFor(req));return res.json({data:r.data,pagination:{page,pageSize:size,total:r.total,totalPages:Math.ceil(r.total/size)}});}catch(e){return next(e);}},
   buscar:async(req,res,next)=>{try{return res.json({data:await service.buscar(req.auth!.hospitalId,validarId(req.params.id),sectorIdsFor(req))});}catch(e){return next(e);}},
