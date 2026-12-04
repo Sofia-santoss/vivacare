@@ -49,8 +49,9 @@ test('valida relato, telefone e consentimento antes de preparar contato', () => 
   assert.equal(validateContactRequest({ statement: 'Relato', phone: '(11) 98888-1234', consent: false })?.field, 'consent');
 });
 
-test('confere tamanho mínimo e confirmação da nova senha', () => {
+test('confere mínimo de 12 caracteres e confirmação da nova senha', () => {
   assert.equal(validatePasswordConfirmation('senha-forte-2026', 'senha-forte-2026'), null);
-  assert.equal(validatePasswordConfirmation('curta', 'curta')?.field, 'password');
+  assert.equal(validatePasswordConfirmation('12345678901', '12345678901')?.field, 'password');
+  assert.equal(validatePasswordConfirmation('123456789012', '123456789012'), null);
   assert.equal(validatePasswordConfirmation('senha-forte-2026', 'outra-senha-2026')?.field, 'confirmation');
 });

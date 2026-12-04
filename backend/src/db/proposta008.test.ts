@@ -96,7 +96,7 @@ describe('contratos estáticos da proposta 009 (não executa SQL nem substitui P
    readFile(resolve(root,'backend/src/routes/publicSurveyRoutes.ts'),'utf8'),
   ]);
   expect(submission).toContain("finalidade_nota IS DISTINCT FROM 'NPS_GERAL'");
-  expect(publicRoute).toContain("finalidade_nota IS DISTINCT FROM 'NPS_GERAL'");
+  expect(publicRoute).toContain("to_jsonb(q)->>'finalidade_nota' IS DISTINCT FROM 'NPS_GERAL'");
   expect(sql).toContain('r.nota_nps>=9');
   const satisfactionView=sql.slice(sql.indexOf('CREATE VIEW public.vw_indicadores_satisfacao_setor_dia_turno'));
   expect(satisfactionView).toContain('avg(rd.resposta_nota)');

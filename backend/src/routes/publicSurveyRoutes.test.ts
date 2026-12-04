@@ -14,7 +14,8 @@ describe('link público de pesquisa por setor', () => {
   beforeEach(() => query.mockReset());
 
   it('carrega pesquisa ativa pelo slug do setor e devolve o código canônico para responder', async () => {
-    query.mockResolvedValue({ rows: [{
+    query.mockResolvedValueOnce({ rows: [{ options: false }] });
+    query.mockResolvedValueOnce({ rows: [{
       id: '18',
       publicCode: '2fd921e4-8258-4ce0-a8d0-685d3915dc6c',
       title: 'Pesquisa da recepção',
@@ -41,10 +42,14 @@ describe('link público de pesquisa por setor', () => {
       questions: [{ id: '22', stage: 'RECEPCAO' }],
     });
     expect(query).toHaveBeenCalledWith(expect.stringContaining('regexp_replace'), ['recepcao']);
+    const dataQuery = query.mock.calls.find(([sql]) => String(sql).includes('regexp_replace'))?.[0] as string;
+    expect(dataQuery).not.toContain('public.pergunta_opcoes');
+    expect(dataQuery).toContain("to_jsonb(q)->>'finalidade_nota'");
   });
 
   it('também aceita o UUID canônico do link e usa comparação tipada', async () => {
-    query.mockResolvedValue({ rows: [{
+    query.mockResolvedValueOnce({ rows: [{ options: false }] });
+    query.mockResolvedValueOnce({ rows: [{
       id: '18', publicCode: '2fd921e4-8258-4ce0-a8d0-685d3915dc6c',
       title: 'Pesquisa da recepção', description: null, sectorName: 'Recepção',
       questionId: null, questionText: null, stage: null, answerType: null,
@@ -69,7 +74,8 @@ describe('link público de pesquisa por setor', () => {
   });
 
   it('não libera uma pesquisa ativa com configuração de nota incompleta', async () => {
-    query.mockResolvedValue({ rows: [{
+    query.mockResolvedValueOnce({ rows: [{ options: false }] });
+    query.mockResolvedValueOnce({ rows: [{
       id: '18', publicCode: '2fd921e4-8258-4ce0-a8d0-685d3915dc6c', title: 'Pesquisa', description: null,
       sectorName: 'Recepção', questionId: '22', questionText: 'Avalie', stage: 'GERAL', answerType: 'NOTA',
       required: true, position: 1, options: [], minRating: null, maxRating: null,

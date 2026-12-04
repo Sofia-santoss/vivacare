@@ -41,7 +41,7 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
-export function ManagementApiList({ section }: { section: ManagementSection }) {
+export function ManagementApiList({ section, readOnly = false }: { section: ManagementSection; readOnly?: boolean }) {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<ManagementListResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -137,9 +137,9 @@ export function ManagementApiList({ section }: { section: ManagementSection }) {
     }
   };
 
-  return <section className="management-list-section">
-    <div className="list-heading"><div><h2>{section}</h2><p>Registros carregados da API do VivaCare.</p></div>
-      <div className="dashboard-actions"><Button className="list-create-button" onClick={() => setCreating(true)}>＋ {section === 'Usuários' ? 'Convidar usuário' : 'Novo cadastro'}</Button><RefreshButton className="list-refresh-button" onClick={() => setReloadKey((value) => value + 1)} loading={loading} /></div>
+  return <section className={readOnly ? 'management-list-section read-only' : 'management-list-section'}>
+    <div className="list-heading"><div><h2>{section}</h2><p>{readOnly ? 'Pesquisas dos setores associados à sua conta.' : 'Registros carregados da API do VivaCare.'}</p></div>
+      <div className="dashboard-actions">{!readOnly && <Button className="list-create-button" onClick={() => setCreating(true)}>＋ {section === 'Usuários' ? 'Convidar usuário' : 'Novo cadastro'}</Button>}<RefreshButton className="list-refresh-button" onClick={() => setReloadKey((value) => value + 1)} loading={loading} /></div>
     </div>
     {(error || actionError) && <p className="inline-notice" role="alert">{error || actionError}</p>}
     {successNotice && <p className="inline-notice" role="status">{successNotice}</p>}

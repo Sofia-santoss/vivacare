@@ -67,6 +67,18 @@ function sectorScope(req: express.Request): string[] | null {
   return req.sectorScope === 'assigned' ? req.auth?.sectorIds ?? [] : null;
 }
 
+async function questionSchemaCapabilities(pool: Pool): Promise<{ options: boolean; versioning: boolean; notes: boolean }> {
+  const result = await pool.query<{ options: boolean; versioning: boolean; notes: boolean }>(
+    `SELECT to_regclass('public.pergunta_opcoes') IS NOT NULL AS options,
+            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='perguntas' AND column_name='versao')
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='perguntas' AND column_name='pergunta_anterior_id') AS versioning,
+            EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='perguntas' AND column_name='finalidade_nota')
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='perguntas' AND column_name='nota_minima')
+            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='perguntas' AND column_name='nota_maxima') AS notes`,
+  );
+  return result.rows[0] ?? { options: false, versioning: false, notes: false };
+}
+
 function internalError(res: express.Response, error: unknown, message: string) {
   const pgError = error as { code?: string };
   console.error(pgError.code ? `Gestão de pesquisas: PostgreSQL SQLSTATE ${pgError.code}.` : 'Gestão de pesquisas: falha interna inesperada.');
@@ -79,27 +91,31 @@ function internalError(res: express.Response, error: unknown, message: string) {
 export function createSurveyManagementRouter(pool: Pool): express.Router {
   const router = express.Router();
   const manageSurveys = requirePermission(pool, PERMISSIONS.surveySettingsManage);
+  const readSurveys = requirePermissionWithSectorScope(pool, PERMISSIONS.surveySettingsManage, PERMISSIONS.questionsReadAssigned);
   const readQuestions = requirePermissionWithSectorScope(pool, PERMISSIONS.questionsReadHospital, PERMISSIONS.questionsReadAssigned);
   const createQuestions = requirePermissionWithSectorScope(pool, PERMISSIONS.questionsCreateHospital, PERMISSIONS.questionsCreateAssigned);
   const updateQuestions = requirePermissionWithSectorScope(pool, PERMISSIONS.questionsUpdateHospital, PERMISSIONS.questionsUpdateAssigned);
   const deactivateQuestions = requirePermissionWithSectorScope(pool, PERMISSIONS.questionsDeactivateHospital, PERMISSIONS.questionsDeactivateAssigned);
 
-  router.get('/pesquisas', manageSurveys, async (req, res) => {
+  router.get('/pesquisas', readSurveys, async (req, res) => {
     if (!req.auth) return res.status(401).json({ error: 'Autenticação necessária.' });
     const paging = pageFrom(req.query);
     if (!paging) return res.status(400).json({ error: 'Paginação inválida.' });
     try {
-      const values = [req.auth.hospitalId, paging.pageSize, (paging.page - 1) * paging.pageSize];
+      const scope = sectorScope(req);
+      const values = [req.auth.hospitalId, scope, paging.pageSize, (paging.page - 1) * paging.pageSize];
       const [rows, count] = await Promise.all([
         pool.query(
           `SELECT p.id::text, p.setor_id::text, s.nome AS setor, p.titulo, p.descricao,
                   p.codigo_publico::text, p.ativa, p.criado_em, p.atualizado_em
              FROM public.pesquisas p JOIN public.setores s ON s.id=p.setor_id
-            WHERE s.hospital_id=$1 ORDER BY s.nome,p.titulo,p.id LIMIT $2 OFFSET $3`, values,
+            WHERE s.hospital_id=$1 AND ($2::bigint[] IS NULL OR p.setor_id=ANY($2::bigint[]))
+            ORDER BY s.nome,p.titulo,p.id LIMIT $3 OFFSET $4`, values,
         ),
         pool.query<{ total: string }>(
           `SELECT count(*)::text AS total FROM public.pesquisas p
-             JOIN public.setores s ON s.id=p.setor_id WHERE s.hospital_id=$1`, [req.auth.hospitalId],
+             JOIN public.setores s ON s.id=p.setor_id
+            WHERE s.hospital_id=$1 AND ($2::bigint[] IS NULL OR p.setor_id=ANY($2::bigint[]))`, [req.auth.hospitalId, scope],
         ),
       ]);
       const total = Number(count.rows[0]?.total ?? 0);
@@ -190,6 +206,7 @@ export function createSurveyManagementRouter(pool: Pool): express.Router {
     if (!paging || (req.query.pesquisaId && !surveyId)) return res.status(400).json({ error: 'Filtros inválidos.' });
     try {
       const scope = sectorScope(req);
+      const capabilities = await questionSchemaCapabilities(pool);
       const base = `FROM public.perguntas q JOIN public.pesquisas p ON p.id=q.pesquisa_id
                     JOIN public.setores s ON s.id=p.setor_id
                     WHERE s.hospital_id=$1 AND ($2::bigint[] IS NULL OR p.setor_id=ANY($2::bigint[]))
@@ -197,9 +214,13 @@ export function createSurveyManagementRouter(pool: Pool): express.Router {
       const [rows, count] = await Promise.all([
         pool.query(
           `SELECT q.id::text,q.pesquisa_id::text,p.titulo AS pesquisa_titulo,p.setor_id::text,s.nome AS setor,
-                  q.texto,q.etapa,q.tipo_resposta,q.obrigatoria,q.ordem,q.ativa,q.versao,q.pergunta_anterior_id::text,
-                  q.finalidade_nota,q.nota_minima,q.nota_maxima,
-                  COALESCE((SELECT json_agg(o.valor ORDER BY o.ordem) FROM public.pergunta_opcoes o WHERE o.pergunta_id=q.id AND o.ativa), '[]'::json) AS opcoes
+                  q.texto,q.etapa,q.tipo_resposta,q.obrigatoria,q.ordem,q.ativa,
+                  COALESCE(to_jsonb(q)->>'versao','1')::integer AS versao,
+                  to_jsonb(q)->>'pergunta_anterior_id' AS pergunta_anterior_id,
+                  COALESCE(to_jsonb(q)->>'finalidade_nota','') AS finalidade_nota,
+                  NULLIF(to_jsonb(q)->>'nota_minima','')::integer AS nota_minima,
+                  NULLIF(to_jsonb(q)->>'nota_maxima','')::integer AS nota_maxima,
+                  ${capabilities.options ? "COALESCE((SELECT json_agg(o.valor ORDER BY o.ordem) FROM public.pergunta_opcoes o WHERE o.pergunta_id=q.id AND o.ativa), '[]'::json)" : "'[]'::json"} AS opcoes
              ${base} ORDER BY s.nome,p.titulo,q.ordem,q.id LIMIT $4 OFFSET $5`,
           [req.auth.hospitalId, scope, surveyId, paging.pageSize, (paging.page - 1) * paging.pageSize],
         ),
@@ -216,21 +237,39 @@ export function createSurveyManagementRouter(pool: Pool): express.Router {
     const input = questionInput(req.body);
     if (!input) return res.status(400).json({ error: 'Dados da pergunta inválidos.' });
     try {
-      const result = await pool.query(
-        `WITH question AS (
-         INSERT INTO public.perguntas (pesquisa_id,texto,etapa,tipo_resposta,obrigatoria,ordem,finalidade_nota,nota_minima,nota_maxima)
-         SELECT p.id,$2,$3,$4,$5,$6,$9,$10,$11 FROM public.pesquisas p JOIN public.setores s ON s.id=p.setor_id
-          WHERE p.id=$1 AND s.hospital_id=$7
-            AND ($8::bigint[] IS NULL OR p.setor_id=ANY($8::bigint[]))
-         RETURNING id::text,pesquisa_id::text,texto,etapa,tipo_resposta,obrigatoria,ordem,ativa,versao,pergunta_anterior_id::text,finalidade_nota,nota_minima,nota_maxima
-        ), inserted_options AS (
-          INSERT INTO public.pergunta_opcoes(pergunta_id,valor,ordem)
-          SELECT q.id::bigint,o.valor,o.ordem::integer FROM question q
-          CROSS JOIN unnest($12::text[]) WITH ORDINALITY AS o(valor,ordem)
-          RETURNING pergunta_id
-        ) SELECT q.* FROM question q`,
-        [input.surveyId,input.text,input.stage,input.answerType,input.required,input.position,req.auth.hospitalId,sectorScope(req),input.notePurpose,input.noteMinimum,input.noteMaximum,input.options],
-      );
+      const capabilities = await questionSchemaCapabilities(pool);
+      if (input.answerType === 'OPCAO' && !capabilities.options) {
+        return res.status(409).json({ error: 'Perguntas com opções dependem da proposta de schema para pergunta_opcoes.' });
+      }
+      if (input.answerType === 'NOTA' && !capabilities.notes) {
+        return res.status(409).json({ error: 'Perguntas de nota dependem da migration de escalas e da configuração de finalidade/faixa.' });
+      }
+      const noteColumns = capabilities.notes ? ',finalidade_nota,nota_minima,nota_maxima' : '';
+      const noteValues = capabilities.notes ? ',$9,$10,$11' : '';
+      const noteReturning = capabilities.notes ? ',finalidade_nota,nota_minima,nota_maxima' : '';
+      const optionsParameter = capabilities.notes ? '$12' : '$9';
+      const optionsSql = capabilities.options
+        ? `WITH question AS (
+             INSERT INTO public.perguntas (pesquisa_id,texto,etapa,tipo_resposta,obrigatoria,ordem${noteColumns})
+             SELECT p.id,$2,$3,$4,$5,$6${noteValues} FROM public.pesquisas p JOIN public.setores s ON s.id=p.setor_id
+              WHERE p.id=$1 AND s.hospital_id=$7 AND ($8::bigint[] IS NULL OR p.setor_id=ANY($8::bigint[]))
+             RETURNING id::text,pesquisa_id::text,texto,etapa,tipo_resposta,obrigatoria,ordem,ativa,
+                       COALESCE(to_jsonb(perguntas)->>'versao','1')::integer AS versao,
+                       to_jsonb(perguntas)->>'pergunta_anterior_id' AS pergunta_anterior_id${noteReturning}
+           ), inserted_options AS (
+             INSERT INTO public.pergunta_opcoes(pergunta_id,valor,ordem)
+             SELECT q.id::bigint,o.valor,o.ordem::integer FROM question q
+             CROSS JOIN unnest(${optionsParameter}::text[]) WITH ORDINALITY AS o(valor,ordem) RETURNING pergunta_id
+           ) SELECT q.* FROM question q`
+        : `INSERT INTO public.perguntas (pesquisa_id,texto,etapa,tipo_resposta,obrigatoria,ordem${noteColumns})
+           SELECT p.id,$2,$3,$4,$5,$6${noteValues} FROM public.pesquisas p JOIN public.setores s ON s.id=p.setor_id
+            WHERE p.id=$1 AND s.hospital_id=$7 AND ($8::bigint[] IS NULL OR p.setor_id=ANY($8::bigint[]))
+           RETURNING id::text,pesquisa_id::text,texto,etapa,tipo_resposta,obrigatoria,ordem,ativa,1 AS versao,NULL::text AS pergunta_anterior_id${noteReturning}`;
+      const baseValues = [input.surveyId,input.text,input.stage,input.answerType,input.required,input.position,req.auth.hospitalId,sectorScope(req)];
+      const values = capabilities.notes
+        ? [...baseValues, input.notePurpose, input.noteMinimum, input.noteMaximum, ...(capabilities.options ? [input.options] : [])]
+        : [...baseValues, ...(capabilities.options ? [input.options] : [])];
+      const result = await pool.query(optionsSql, values);
       return result.rowCount ? res.status(201).json({ data: result.rows[0] }) : res.status(404).json({ error: 'Pesquisa não encontrada no escopo autorizado.' });
     } catch (error) { return internalError(res, error, 'Módulo de perguntas temporariamente indisponível.'); }
   });
@@ -240,6 +279,11 @@ export function createSurveyManagementRouter(pool: Pool): express.Router {
     const id = positiveId(req.params.id), input = questionInput(req.body);
     if (!id || !input) return res.status(400).json({ error: 'Dados da pergunta inválidos.' });
     try {
+      const capabilities = await questionSchemaCapabilities(pool);
+      if (!capabilities.versioning || !capabilities.notes) return res.status(409).json({ error: 'A edição versionada de perguntas depende das estruturas da proposta 010 ainda não instaladas neste banco.' });
+      if (input.answerType === 'OPCAO' && !capabilities.options) {
+        return res.status(409).json({ error: 'Perguntas com opções dependem da proposta de schema para pergunta_opcoes.' });
+      }
       const current = await pool.query<{ tipo_resposta: string; versao: number; pesquisa_id: string }>(
         `SELECT q.tipo_resposta,q.versao,q.pesquisa_id::text FROM public.perguntas q JOIN public.pesquisas p ON p.id=q.pesquisa_id
           JOIN public.setores s ON s.id=p.setor_id

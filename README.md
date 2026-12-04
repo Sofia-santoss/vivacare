@@ -96,7 +96,7 @@ Consulte [Perfis oficiais e autorizacao](docs/perfis-e-permissoes.md) para regra
 | `GET /api/auth/me` | Consulta a sessão atual |
 | `POST /api/auth/logout` | Encerra a sessão |
 | `POST /api/usuarios/convites/aceitar` | Define senha e ativa convite válido |
-| `/api/pesquisas` | CRUD e ativação de pesquisas, restrito ao SUPER_ADMIN e ao hospital da sessão |
+| `/api/pesquisas` | Leitura para SUPER_ADMIN no hospital e ADMIN_SETOR nos setores associados; criação, edição e ativação restritas ao SUPER_ADMIN |
 | `/api/perguntas` | CRUD e ativação de perguntas; ADMIN_SETOR fica limitado aos setores associados |
 | `/api/indicadores` | NPS agregado por setor, data e turno, protegido por sessão e escopo |
 | `/api/indicadores/satisfacao`, `/api/indicadores/equipes` | Agregados protegidos que dependem das views da migration 009 |

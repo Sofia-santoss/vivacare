@@ -28,6 +28,12 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
   }
 
   try {
+    const capabilities = await pool.query<{ options: boolean }>(
+      "SELECT to_regclass('public.pergunta_opcoes') IS NOT NULL AS options",
+    );
+    const optionsSelect = capabilities.rows[0]?.options
+      ? `COALESCE((SELECT json_agg(o.valor ORDER BY o.ordem) FROM public.pergunta_opcoes o WHERE o.pergunta_id=q.id AND o.ativa), '[]'::json)`
+      : `'[]'::json`;
     const resultado = await pool.query<PesquisaPublicaRow>(
       `
         SELECT
@@ -41,17 +47,17 @@ publicSurveyRouter.get('/pesquisas/:codigo', async (req, res) => {
           q.etapa AS "stage",
           q.tipo_resposta AS "answerType",
           q.obrigatoria AS "required",
-          q.ordem AS "position"
-          ,q.nota_minima AS "minRating"
-          ,q.nota_maxima AS "maxRating"
-          ,COALESCE((SELECT json_agg(o.valor ORDER BY o.ordem) FROM public.pergunta_opcoes o WHERE o.pergunta_id=q.id AND o.ativa), '[]'::json) AS "options"
+          q.ordem AS "position",
+          NULLIF(to_jsonb(q)->>'nota_minima','')::integer AS "minRating",
+          NULLIF(to_jsonb(q)->>'nota_maxima','')::integer AS "maxRating",
+          ${optionsSelect} AS "options"
         FROM public.pesquisas p
         JOIN public.setores s
           ON s.id = p.setor_id AND s.ativo = true
         JOIN public.hospitais h
           ON h.id = s.hospital_id AND h.ativo = true
         LEFT JOIN public.perguntas q
-          ON q.pesquisa_id = p.id AND q.ativa = true AND q.finalidade_nota IS DISTINCT FROM 'NPS_GERAL'
+          ON q.pesquisa_id = p.id AND q.ativa = true AND to_jsonb(q)->>'finalidade_nota' IS DISTINCT FROM 'NPS_GERAL'
         WHERE ${filtroPublico.condition} AND p.ativa = true
         ORDER BY q.ordem NULLS LAST, q.id NULLS LAST
       `,

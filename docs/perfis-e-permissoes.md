@@ -15,7 +15,7 @@ O backend combina a matriz em `perfis_permissoes` com um teto fixo por perfil. P
 ## Matriz de permissoes
 
 - `SUPER_ADMIN`: `users.*.hospital`, `profiles.manage`, `permissions.manage`, setores em escopo hospitalar, equipes, turnos, escalas, perguntas, configuracoes de pesquisa, indicadores, manifestacoes e auditoria hospitalar/da Ouvidoria. Endpoints de administracao de perfil/permissao ainda nao existem.
-- `ADMIN_SETOR`: `sectors.list/read/update/change_status`, `teams.manage.assigned`, `schedules.manage.assigned`, `questions.*.assigned` e `surveys.indicators.read.assigned`. Nao administra usuarios, turnos hospitalares, permissoes nem setores externos ao seu escopo.
+- `ADMIN_SETOR`: `sectors.list/read/update/change_status`, `teams.manage.assigned`, `schedules.manage.assigned`, `questions.*.assigned` e `surveys.indicators.read.assigned`. Pode consultar pesquisas associadas aos seus setores; criar, editar ou ativar pesquisas continua restrito ao SUPER_ADMIN. Nao administra usuarios, turnos hospitalares, permissoes nem setores externos ao seu escopo.
 - `GESTAO`: `surveys.indicators.read.hospital`.
 - `OUVIDORIA`: `manifestations.read/classify/update_status/log_attempt/complete.hospital` e `audit.read.manifestations`. Rotas protegidas estao em `/api/ouvidoria/manifestacoes`.
 - `VISUALIZADOR`: `surveys.indicators.read.hospital` somente para leitura.

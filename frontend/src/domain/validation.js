@@ -55,8 +55,8 @@ export function validateContactRequest({ statement, phone, consent }) {
 }
 
 export function validatePasswordConfirmation(password, confirmation) {
-  if (typeof password !== 'string' || password.length < 10) {
-    return { field: 'password', message: 'A nova senha precisa ter pelo menos 10 caracteres.' };
+  if (typeof password !== 'string' || password.length < 12) {
+    return { field: 'password', message: 'A nova senha precisa ter pelo menos 12 caracteres.' };
   }
   if (password !== confirmation) {
     return { field: 'confirmation', message: 'A confirmação não corresponde à nova senha. Confira os campos.' };
