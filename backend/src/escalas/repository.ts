@@ -48,7 +48,7 @@ export class EscalasRepository implements RepositorioEscalas {
       RETURNING *) , audit AS (
       INSERT INTO public.eventos_auditoria(ator_usuario_id,hospital_id,acao,entidade,entidade_id,detalhes)
       SELECT $2,$1,'escala.criada','escala',i.id::text,'{"campos":["setor_id","equipe_id","turno_id","data_trabalho","observacoes"]}'::jsonb FROM inserted i RETURNING id)
-      SELECT ${projection} ${joins} JOIN inserted i ON i.id=et.id CROSS JOIN audit`,[h,a,i.equipeId,i.turnoId,i.data,i.observacoes??null,i.setorId,sectorIds??null]);
+      SELECT ${projection} ${joins.replace('public.escalas_trabalho et','inserted et')} CROSS JOIN audit`,[h,a,i.equipeId,i.turnoId,i.data,i.observacoes??null,i.setorId,sectorIds??null]);
     return r.rows[0]?map(r.rows[0]):null;
   }
   async atualizar(h:string,a:string,id:string,i:AtualizarEscala,sectorIds?:string[]|null) {
