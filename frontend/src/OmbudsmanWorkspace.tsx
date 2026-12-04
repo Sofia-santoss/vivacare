@@ -68,11 +68,11 @@ export function OmbudsmanWorkspace({ previewMode = false, autoRefresh = true }: 
     finally { setBusy(false); }
   };
 
-  if (previewMode) return <section className="ombudsman"><div className="ombudsman-summary">Prévia sem autenticação. As manifestações reais exigem uma sessão autorizada.</div></section>;
+  if (previewMode) return <section className="ombudsman" />;
   const visible = sector ? records.filter((record) => record.setor_id === sector) : records;
 
   return <section className="ombudsman">
-    <div className="ombudsman-heading"><div><div className="eyebrow">ACOMPANHAMENTO E RESPOSTA</div><h2>Ouvidoria</h2><p>Manifestações e histórico carregados da API protegida.</p></div><RefreshButton onClick={() => void loadRecords()} loading={loading} /></div>
+    <div className="ombudsman-heading"><div><div className="eyebrow">ACOMPANHAMENTO E RESPOSTA</div><h2>Ouvidoria</h2></div><RefreshButton onClick={() => void loadRecords()} loading={loading} /></div>
     <div className="ombudsman-filters">
       <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Todos</option>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Setor<select value={sector} onChange={(event) => setSector(event.target.value)}><option value="">Todos os setores</option>{sectors.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></label>

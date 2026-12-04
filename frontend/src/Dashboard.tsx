@@ -82,7 +82,7 @@ export function Dashboard({ onBack, user, previewMode }: DashboardProps) {
   return <main className="management-page">
     <header className="management-topbar">
       <div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><span className="brand-name">FHDOD<small>Fundação Hospitalar<br />Dr. Oswaldo Diesel</small></span></div>
-      <div className="manager"><span className="manager-avatar">{user?.name.slice(0, 1).toUpperCase() ?? 'M'}</span><span><strong>{user?.name ?? 'Equipe VivaCare'}</strong><small>{previewMode ? 'Prévia sem autenticação' : user?.email ?? 'Sessão autenticada'}</small></span><button aria-label="Sair do painel" onClick={onBack}>Sair</button></div>
+      <div className="manager"><span className="manager-avatar">{user?.name.slice(0, 1).toUpperCase() ?? 'M'}</span><span><strong>{user?.name ?? 'Equipe VivaCare'}</strong>{user?.email && <small>{user.email}</small>}</span><button aria-label="Sair do painel" onClick={onBack}>Sair</button></div>
     </header>
     <div className="management-layout">
       <aside className="sidebar"><div className="sidebar-title">VivaCare</div>
@@ -90,7 +90,7 @@ export function Dashboard({ onBack, user, previewMode }: DashboardProps) {
         <button className="return-survey" onClick={onBack}>← Pesquisa do paciente</button>
       </aside>
       <section className="dashboard-content">
-        <div className="dashboard-heading"><div><div className="eyebrow">PAINEL DE GESTÃO</div><h1>{active}</h1><p>{previewMode ? 'Prévia visual · não consulta nem altera dados' : 'Sessão autenticada · dados carregados das APIs do painel'}</p></div><div className="dashboard-actions"><span className="refresh-label">{previewMode ? 'Prévia local' : 'Sessão válida'}</span>{preferences.showTvWall && <button className="tvwall-open-button" onClick={() => setShowTvWall(true)}>◱ TV Wall</button>}</div></div>
+        <div className="dashboard-heading"><div><div className="eyebrow">PAINEL DE GESTÃO</div><h1>{active}</h1></div><div className="dashboard-actions">{preferences.showTvWall && <button className="tvwall-open-button" onClick={() => setShowTvWall(true)}>◱ TV Wall</button>}</div></div>
         {notice && <p className="inline-notice" role="status">{notice}</p>}
         {active === 'Ouvidoria' ? <OmbudsmanWorkspace previewMode={previewMode} autoRefresh={preferences.autoRefresh} /> : active === 'Visão geral' ? <Overview previewMode={previewMode} autoRefresh={preferences.autoRefresh} /> : active === 'Indicadores' ? <Indicators previewMode={previewMode} autoRefresh={preferences.autoRefresh} /> : !previewMode && isApiSection ? <ManagementApiList section={active as (typeof apiSections)[number]} readOnly={active === 'Pesquisas' && user?.role === 'ADMIN_SETOR'} /> : active === 'Pesquisas' || active === 'Perguntas' || isApiSection ? <ListSection title={active === 'Perguntas' ? 'Perguntas do setor' : active === 'Usuários' ? 'Usuários e permissões' : active === 'Setores' || active === 'Equipes' || active === 'Turnos' || active === 'Escalas' ? active : 'Pesquisas'} description={active === 'Perguntas' ? 'Gerencie perguntas e sua obrigatoriedade na pesquisa.' : active === 'Usuários' ? 'Acesso administrativo por perfil e setor.' : 'Prévia local da área de gestão.'} records={drafts[active] ?? []} onCreate={() => setForm(active)} onRemove={(id) => removeDraft(active, id)} /> : <Settings preferences={preferences} onChange={setPreferences} onSave={savePreferences} />}
         {form && <FormDialog section={form} onClose={() => setForm(null)} onSubmit={saveDraft} />}
