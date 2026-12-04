@@ -1,9 +1,10 @@
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createManagementRecord, getManagementProfiles, getManagementRecords, getQuestionSurveyOptions, updateManagementRecord, updateManagementUserProfile } from '../api/client';
 import type { ManagementProfile, ManagementResource } from '../api/contracts';
 import { Button } from './Button';
+import { createOrConfirmSchedule } from '../domain/managementSchedule.js';
 
 export type ManagementSection = 'Setores' | 'Equipes' | 'Turnos' | 'Escalas' | 'Usuários' | 'Pesquisas' | 'Perguntas';
 
@@ -18,7 +19,7 @@ const singularBySection: Record<ManagementSection, string> = {
 
 type Option = { id: string; nome: string };
 type TeamOption = Option & { setorId: string };
-type Props = { section: ManagementSection; onClose: () => void; onCreated: () => void; record?: Record<string, unknown> };
+type Props = { section: ManagementSection; onClose: () => void; onCreated: (notice?: string) => void; record?: Record<string, unknown> };
 
 export function ManagementRecordDialog({ section, onClose, onCreated, record }: Props) {
   const currentProfile = record?.perfil as { id?: string; code?: string } | undefined;
@@ -29,6 +30,7 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
   const [surveys, setSurveys] = useState<Option[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [busy, setBusy] = useState(false);
+  const submitInFlight = useRef(false);
   const [error, setError] = useState('');
   const [questionType, setQuestionType] = useState(String(record?.tipo_resposta ?? 'TEXTO'));
   const [noteMinimum, setNoteMinimum] = useState(String(record?.nota_minima ?? 1));
@@ -90,6 +92,8 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
     const values = new FormData(event.currentTarget);
     const text = (key: string) => String(values.get(key) ?? '').trim();
 
@@ -97,6 +101,7 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
       const team = teams.find((item) => item.id === text('equipeId'));
       if (!team || team.setorId !== text('setorId')) {
         setError('Selecione uma equipe pertencente ao setor escolhido.');
+        submitInFlight.current = false;
         return;
       }
     }
@@ -115,6 +120,7 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
     setBusy(true);
     setError('');
     try {
+      let createdNotice: string | undefined;
       if (record) {
         await updateManagementRecord(resourceBySection[section], String(record.id), payload);
         if (section === 'Usuários' && text('perfilId') && text('perfilId') !== String((record.perfil as { id?: string } | undefined)?.id ?? '')) {
@@ -123,13 +129,21 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
         if (resourceBySection[section] === 'usuarios' && text('perfilId') === String(currentProfile?.id ?? '')) {
           await updateManagementUserProfile(String(record.id), text('perfilId'), values.getAll('setorIds').map(String));
         }
-      }
-      else await createManagementRecord(resourceBySection[section], payload);
-      onCreated();
+      } else if (section === 'Escalas') {
+        const expected = { setorId: text('setorId'), equipeId: text('equipeId'), turnoId: text('turnoId'), data: text('data') };
+        const outcome = await createOrConfirmSchedule(
+          () => createManagementRecord('escalas', payload),
+          async () => (await getManagementRecords('escalas', 1, 1, expected)).data as Array<Record<string, unknown> & typeof expected>,
+          expected,
+        );
+        if (outcome === 'already-exists') createdNotice = 'Esta escala já estava cadastrada; confirmei o registro e atualizei a lista sem duplicá-lo.';
+      } else await createManagementRecord(resourceBySection[section], payload);
+      onCreated(createdNotice);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Não foi possível salvar o cadastro.');
     } finally {
       setBusy(false);
+      submitInFlight.current = false;
     }
   };
 
@@ -222,7 +236,7 @@ export function ManagementRecordDialog({ section, onClose, onCreated, record }: 
           {selectedProfileCode === 'ADMIN_SETOR' && <label className="field-label">Setores autorizados<select name="setorIds" multiple required size={Math.min(6, Math.max(2, sectors.length))} value={selectedSectorIds} onChange={(event) => setSelectedSectorIds(Array.from(event.currentTarget.selectedOptions, (option) => option.value))}>{sectors.map((sector) => <option key={sector.id} value={sector.id}>{sector.nome}</option>)}</select><small>Use Ctrl (Windows) ou Command (Mac) para selecionar mais de um setor.</small></label>}
           {!record && <p className="integration-note">O sistema solicitará o envio de um convite. A entrega depende da configuração de e-mail do backend.</p>}
         </>}
-        <div className="dialog-actions"><Button type="button" variante="secundario" onClick={onClose} disabled={busy}>Cancelar</Button><Button type="submit" disabled={busy || loadingOptions}>{busy ? 'Enviando...' : record ? 'Salvar alterações' : 'Salvar'}</Button></div>
+        <div className="dialog-actions"><Button type="button" variante="secundario" onClick={onClose} disabled={busy}>Cancelar</Button><Button type="submit" disabled={busy || loadingOptions}>{busy ? section === 'Usuários' ? 'Cadastrando...' : 'Salvando...' : record ? 'Salvar alterações' : 'Salvar'}</Button></div>
       </form>
     </section>
   </div>;

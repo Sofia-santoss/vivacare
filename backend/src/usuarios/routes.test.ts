@@ -69,6 +69,9 @@ describe('rotas administrativas de usuários', () => {
     const response = await request(app).post('/usuarios').send({ nome: 'Pessoa', email: 'p@example.test', perfilId: '3' });
     expect(response.status).toBe(503);
     expect(response.body.code).toBe('INVITATION_DELIVERY_FAILED');
+    expect(response.body.error).toContain('O usuário foi salvo');
+    expect(response.body.error).toContain('reenviado sem criar outro usuário');
+    expect(response.body.error).toContain('não foi possível confirmar a entrega');
   });
 
   it('aceita convite somente por origem autorizada e ativa via token, sem sessão administrativa', async () => {

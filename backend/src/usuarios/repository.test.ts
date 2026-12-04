@@ -157,6 +157,34 @@ describe('transações de usuários', () => {
     expect(deliveryFailurePool.calls.at(-1)?.sql).toBe('COMMIT');
   });
 
+  it('reutiliza a conta salva quando uma tentativa após falha SMTP repete o convite', async () => {
+    let accountExists = false;
+    const { pool, calls } = fakePool((sql) => {
+      if (sql.includes('UPDATE public.usuarios AS u SET perfil_id=$6')) {
+        return { rows: accountExists ? [{ id: '22' }] : [], rowCount: accountExists ? 1 : 0 };
+      }
+      if (sql.includes('INSERT INTO public.usuarios')) {
+        accountExists = true;
+        return { rows: [{ id: '22' }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT u.id::text, u.nome')) {
+        return { rows: [{ id: '22', nome: 'Pessoa', email: 'p@example.test', ativo: false, criado_em: new Date(), perfil_id: '3', perfil_codigo: 'OUVIDORIA', perfil_nome: 'Ouvidoria', senha_hash: 'invite$hash$expiry' }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    });
+    let deliveries = 0;
+    const repo = new UsuariosRepository(pool, 'https://app.example.test', async () => {
+      deliveries += 1;
+      if (deliveries === 1) throw new Error('SMTP indisponível');
+    });
+    const input = { nome: 'Pessoa', email: 'p@example.test', perfilId: '3' };
+    await expect(repo.convidar('4', '10', input)).rejects.toBeInstanceOf(FalhaEntregaConvite);
+    await expect(repo.convidar('4', '10', input)).resolves.toBe(true);
+    expect(calls.filter(({ sql }) => sql.includes('INSERT INTO public.usuarios'))).toHaveLength(1);
+    expect(calls.filter(({ sql }) => sql.includes('UPDATE public.usuarios AS u SET perfil_id=$6'))).toHaveLength(2);
+    expect(deliveries).toBe(2);
+  });
+
   it('bloqueia alteração de perfil da conta Super Admin antes do UPDATE', async () => {
     const { pool, calls } = fakePool((sql) => {
       if (sql.includes('SELECT p.codigo AS profile_code')) return { rows: [{ profile_code: 'SUPER_ADMIN', profile_id: '1' }], rowCount: 1 };

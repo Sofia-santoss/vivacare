@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { ApiClientError, cancelManagementSchedule, getManagementRecords, updateManagementStatus } from '../api/client';
 import type { ManagementListResult, ManagementResource } from '../api/contracts';
@@ -54,23 +54,29 @@ export function ManagementApiList({ section, readOnly = false }: { section: Mana
   const [savingId, setSavingId] = useState('');
   const [copiedSurveyId, setCopiedSurveyId] = useState('');
   const [shareDialog, setShareDialog] = useState<{ title: string; url: string; qr: string } | null>(null);
+  const refreshAfterSave = useRef(false);
 
   const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     setError('');
     try {
       const response = await getManagementRecords(resourceBySection[section], page, 25);
-      if (!signal.aborted) setResult(response);
+      if (!signal.aborted) {
+        setResult(response);
+        refreshAfterSave.current = false;
+      }
     } catch (requestError) {
       if (signal.aborted) return;
+      let message: string;
       if (requestError instanceof ApiClientError && requestError.status === 403) {
-        setError('Seu perfil não tem permissão para consultar estes registros.');
+        message = 'Seu perfil não tem permissão para consultar estes registros.';
       } else if (requestError instanceof ApiClientError && requestError.status === 401) {
-        setError('Sua sessão expirou. Saia do painel e entre novamente.');
+        message = 'Sua sessão expirou. Saia do painel e entre novamente.';
       } else {
-        setError(requestError instanceof Error ? requestError.message : 'Não foi possível carregar os registros.');
+        message = requestError instanceof Error ? requestError.message : 'Não foi possível carregar os registros.';
       }
-      setResult(null);
+      setError(refreshAfterSave.current ? `Cadastro concluído, mas a lista não foi atualizada: ${message}` : message);
+      if (!refreshAfterSave.current) setResult(null);
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -158,7 +164,7 @@ export function ManagementApiList({ section, readOnly = false }: { section: Mana
         </table></div>
         <PaginationControls page={page} totalPages={totalPages} onPageChange={setPage} disabled={loading} />
       </> : !error && <div className="dashboard-card management-empty"><strong>Nenhum registro encontrado</strong><p>A API não retornou registros para esta consulta.</p></div>}
-    {creating && <ManagementRecordDialog section={section} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setSuccessNotice(section === 'Usuários' ? 'A solicitação de convite foi recebida. A API não confirma a entrega do e-mail; verifique o provedor SMTP antes de orientar a pessoa convidada.' : 'Cadastro salvo na API.'); setReloadKey((value) => value + 1); }} />}
+    {creating && <ManagementRecordDialog section={section} onClose={() => setCreating(false)} onCreated={(notice) => { setCreating(false); refreshAfterSave.current = true; setSuccessNotice(notice ?? (section === 'Usuários' ? 'Usuário criado e convite enviado.' : section === 'Escalas' ? 'Escala salva com sucesso.' : 'Cadastro salvo na API.')); setPage(1); setReloadKey((value) => value + 1); }} />}
     {editingRecord && <ManagementRecordDialog section={section} record={editingRecord} onClose={() => setEditingRecord(null)} onCreated={() => { setEditingRecord(null); setSuccessNotice('Alterações salvas na API.'); setReloadKey((value) => value + 1); }} />}
     {shareDialog && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShareDialog(null); }}><section className="dashboard-card form-dialog" role="dialog" aria-modal="true" aria-labelledby="survey-share-title"><div className="dialog-heading"><div><div className="eyebrow">LINK PÚBLICO DA PESQUISA</div><h2 id="survey-share-title">{shareDialog.title}</h2></div><button type="button" aria-label="Fechar" onClick={() => setShareDialog(null)}>×</button></div><img className="survey-qr-code" src={shareDialog.qr} alt={`QR Code para abrir ${shareDialog.title}`} /><label className="field-label" htmlFor="survey-public-link">Link para pacientes</label><input id="survey-public-link" readOnly value={shareDialog.url} onFocus={(event) => event.currentTarget.select()} /><div className="dialog-actions"><button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(shareDialog.url).then(() => setSuccessNotice('Link do paciente copiado.')).catch(() => setActionError('Não foi possível copiar o link automaticamente.'))}>Copiar link</button><a className="primary" href={shareDialog.qr} download="vivacare-pesquisa-qr.png">Baixar QR Code</a><Button variante="secundario" onClick={() => setShareDialog(null)}>Fechar</Button></div></section></div>}
   </section>;

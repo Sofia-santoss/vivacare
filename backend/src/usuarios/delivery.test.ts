@@ -38,4 +38,9 @@ describe('entrega de convites', () => {
     const deliver = createSmtpInviteDelivery({ sendMail: vi.fn(async () => { throw new Error(secret); }) }, 'no-reply@example.test');
     await expect(deliver(convite)).rejects.toMatchObject({ name: 'FalhaEntregaConvite', message: 'Falha ao entregar convite.' });
   });
+
+  it('encerra uma entrega SMTP que fica pendente dentro do prazo configurado', async () => {
+    const deliver = createSmtpInviteDelivery({ sendMail: vi.fn(() => new Promise(() => {})) }, 'no-reply@example.test', 5);
+    await expect(deliver(convite)).rejects.toBeInstanceOf(FalhaEntregaConvite);
+  });
 });

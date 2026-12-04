@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/domain/validation.test.js"
+    "test": "node --test src/domain/validation.test.js src/domain/managementSchedule.test.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

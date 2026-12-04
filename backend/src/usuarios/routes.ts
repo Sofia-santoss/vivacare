@@ -46,7 +46,7 @@ export function createUsuariosRouter(pool: Pool, repository: UsuariosRepository)
     } catch (error) {
       const pgError = error as { code?: string };
       if (error instanceof FalhaEntregaConvite) {
-        return res.status(503).json({ code: 'INVITATION_DELIVERY_FAILED', error: 'O convite não foi enviado. Verifique a configuração de e-mail do backend.' });
+        return res.status(503).json({ code: 'INVITATION_DELIVERY_FAILED', error: 'O usuário foi salvo, mas não foi possível confirmar a entrega do convite. Verifique a configuração de e-mail e tente novamente; o convite pendente será reenviado sem criar outro usuário.' });
       }
       if (pgError.code === '23505') {
         return res.status(202).json({ message: 'Solicitação recebida.' });

@@ -179,8 +179,8 @@ export async function completePasswordReset(token: string, password: string): Pr
   await request<unknown>('/auth/password-reset/complete', { method: 'POST', body: JSON.stringify({ token, password }) });
 }
 
-export function getManagementRecords(resource: ManagementResource, page = 1, pageSize = 25): Promise<ManagementListResult> {
-  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+export function getManagementRecords(resource: ManagementResource, page = 1, pageSize = 25, filters: Record<string, string> = {}): Promise<ManagementListResult> {
+  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...filters });
   return request(`/${resource}?${query.toString()}`);
 }
 

@@ -24,4 +24,14 @@ describe('permissões das rotas de escalas',()=>{
   app.use('/api/escalas',createEscalasRouter(pool,{listar} as unknown as EscalasService));
   const res=await request(app).get('/api/escalas');expect(res.status).toBe(200);expect(listar).toHaveBeenCalledWith('10',{},1,20,['1']);
  });
+ it('retorna sucesso com a escala persistida no corpo da resposta de criação',async()=>{
+  const created={id:'21',setorId:'1',equipeId:'2',turnoId:'3',data:'2026-11-12',status:'PLANEJADA'};
+  const query=vi.fn().mockResolvedValue({rows:[{permissao_codigo:'schedules.create.hospital'}]});
+  const pool={query} as unknown as Pool;const criar=vi.fn().mockResolvedValue(created);const app=express();app.use(express.json());
+  app.use((req,_res,next)=>{(req as typeof req & {auth:unknown}).auth={userId:'5',hospitalId:'10',name:'Ator',email:'ator@example.test',sectorIds:[],profile:{id:'1',code:'SUPER_ADMIN',name:'Super Admin'}};next();});
+  app.use('/api/escalas',createEscalasRouter(pool,{criar} as unknown as EscalasService));
+  const response=await request(app).post('/api/escalas').send({setorId:'1',equipeId:'2',turnoId:'3',data:'2026-11-12'});
+  expect(response.status).toBe(201);expect(response.body).toEqual({data:created});
+  expect(criar).toHaveBeenCalledWith('10','5',{setorId:'1',equipeId:'2',turnoId:'3',data:'2026-11-12'},null);
+ });
 });

@@ -51,6 +51,9 @@ export function createConfiguredSmtpTransport(settings: SmtpInviteSettings): Con
     port: settings.port,
     secure: settings.secure,
     requireTLS: !settings.secure,
+    connectionTimeout: 8_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 10_000,
     auth: { user: settings.user, pass: settings.password },
   });
   return {

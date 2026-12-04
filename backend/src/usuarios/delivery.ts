@@ -20,15 +20,21 @@ function matchesRecipient(candidate: unknown, email: string): boolean {
 }
 
 /** Sends an invitation through an explicitly configured SMTP transport. */
-export function createSmtpInviteDelivery(transport: SmtpTransport, from: string): EntregarConvite {
+export function createSmtpInviteDelivery(transport: SmtpTransport, from: string, timeoutMs = 10_000): EntregarConvite {
   return async (invite) => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      const result = await transport.sendMail({
-        from,
-        to: invite.email,
-        subject: 'Convite de acesso ao VivaCare',
-        text: `Olá, ${invite.nome}. Use este link para criar sua senha e ativar sua conta: ${invite.url}\n\nO link expira em 24 horas.`,
-      });
+      const result = await Promise.race([
+        transport.sendMail({
+          from,
+          to: invite.email,
+          subject: 'Convite de acesso ao VivaCare',
+          text: `Olá, ${invite.nome}. Use este link para criar sua senha e ativar sua conta: ${invite.url}\n\nO link expira em 24 horas.`,
+        }),
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('SMTP timeout')), timeoutMs);
+        }),
+      ]);
       if (result && typeof result === 'object') {
         const delivery = result as { accepted?: unknown[]; rejected?: unknown[] };
         if (delivery.rejected?.some((address) => matchesRecipient(address, invite.email))
@@ -40,6 +46,8 @@ export function createSmtpInviteDelivery(transport: SmtpTransport, from: string)
     } catch {
       // Do not include the invitation or token in errors/logs.
       throw new FalhaEntregaConvite();
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
   };
 }
